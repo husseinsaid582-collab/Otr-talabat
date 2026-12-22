@@ -1,0 +1,1190 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مطابقة طلبات - On the Run Madinty</title>
+  <script defer src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script defer src="https://fastly.jsdelivr.net/npm/barcode-detector@3/dist/iife/ponyfill.min.js"></script>
+  <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #111827;
+      --muted: #6b7280;
+      --primary: #ff5a00;
+      --primary-dark: #d94800;
+      --ok: #15803d;
+      --ok-bg: #dcfce7;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --err: #b91c1c;
+      --err-bg: #fee2e2;
+      --border: #e5e7eb;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      background: #111827;
+      color: #fff;
+      padding: 14px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    header h1 { margin: 0; font-size: 18px; }
+    header small { color: #d1d5db; }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 12px 18px;
+      background: #fff;
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: #f9fafb;
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    table { display: block; overflow-x: auto; }
+    main { max-width: 1120px; margin: 18px auto; padding: 0 16px 40px; }
+    section.tab-panel { display: none; }
+    section.tab-panel.active { display: block; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .card h2, .card h3 { margin-top: 0; font-size: 16px; }
+    label { display: block; font-size: 13px; font-weight: 600; margin: 8px 0 4px; }
+    input, select, textarea {
+      width: 100%;
+      padding: 9px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 14px;
+      font-family: inherit;
+    }
+    button {
+      border: none;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 14px;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-secondary { background: #e5e7eb; color: #111827; }
+    .btn-ok { background: var(--ok); color: #fff; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .badge-ok { background: var(--ok-bg); color: var(--ok); }
+    .badge-warn { background: var(--warn-bg); color: var(--warn); }
+    .badge-err { background: var(--err-bg); color: var(--err); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { border-bottom: 1px solid var(--border); padding: 8px; text-align: right; }
+    th { background: #f9fafb; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip {
+      border: 1px solid var(--border);
+      background: #fff;
+      padding: 8px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .chip.selected { border-color: var(--primary); background: #fff4ed; }
+    #qr-reader { width: 100%; max-width: 420px; margin: 10px auto; }
+    .ocr-box {
+      background: #f9fafb;
+      border: 1px dashed #cbd5e1;
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 12px;
+      white-space: pre-wrap;
+      max-height: 160px;
+      overflow: auto;
+    }
+    .item-list { list-style: none; padding: 0; margin: 10px 0 0; }
+    .item-list li {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 6px;
+      background: #fff;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>مطابقة أوردرات طلبات — On the Run Madinty</h1>
+      <small>فحص الكوبون (14006 TALABAT / Talabat On Acco) + باركود السيت + الكوفي والفود</small>
+    </div>
+    <div class="row">
+      <button class="btn-secondary" onclick="exportCSV('retail')">تصدير السيت CSV</button>
+      <button class="btn-secondary" onclick="exportCSV('food')">تصدير الكوفي والفود CSV</button>
+      <button class="btn-secondary" onclick="exportCSV('logs')">تصدير السجل CSV</button>
+    </div>
+  </header>
+
+  <nav class="tabs" aria-label="التبويبات الرئيسية">
+    <button class="tab-btn active" data-tab="ocr" onclick="switchTab('ocr')">1. مطابقة بالصور (OCR)</button>
+    <button class="tab-btn" data-tab="scan" onclick="switchTab('scan')">2. فحص السيت (باركود)</button>
+    <button class="tab-btn" data-tab="food" onclick="switchTab('food')">3. الكوفي والفود</button>
+    <button class="tab-btn" data-tab="logs" onclick="switchTab('logs')">4. سجل الاستثناءات</button>
+  </nav>
+
+  <main>
+    
+    <section id="tab-ocr" class="tab-panel active">
+      <div class="grid">
+        <div class="card">
+          <h3>صورة ريسيت طلبات</h3>
+          <input type="file" accept="image/*" onchange="runOCR(event, 'talabat')" />
+          <div id="ocr-talabat-status" class="row"></div>
+          <ul id="lines-talabat" class="item-list"></ul>
+          <button class="btn-secondary" onclick="addLine('talabat')" style="margin:6px 0;">+ سطر</button>
+          <div id="ocr-talabat-text" class="ocr-box">لم يتم قراءة ريسيت طلبات بعد.</div>
+        </div>
+        <div class="card">
+          <h3>صورة ريسيت الكاشير (Retail Pro)</h3>
+          <input type="file" accept="image/*" onchange="runOCR(event, 'pos')" />
+          <div id="ocr-pos-status" class="row"></div>
+          <ul id="lines-pos" class="item-list"></ul>
+          <button class="btn-secondary" onclick="addLine('pos')" style="margin:6px 0;">+ سطر</button>
+          <div id="ocr-pos-text" class="ocr-box">لم يتم قراءة ريسيت الكاشير بعد.</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>نتيجة المطابقة والمراجعة السريعة</h3>
+        <div id="receipt-verdict" class="row"></div>
+        <div class="grid">
+          <div>
+            <label>رقم أوردر طلبات</label>
+            <input id="order-id" placeholder="مثال: 8239 أو 393515270110776576" />
+          </div>
+          <div>
+            <label>نوع الدفع</label>
+            <select id="pay-type" onchange="evaluateMatch()">
+              <option value="CREDIT_CARD">مدفوع مسبقاً (CREDIT_CARD)</option>
+              <option value="CASH">كاش (CASH)</option>
+            </select>
+          </div>
+          <div>
+            <label>إجمالي طلبات (قبل التوصيل)</label>
+            <input id="total-talabat" type="number" step="0.01" oninput="evaluateMatch()" />
+          </div>
+          <div>
+            <label>إجمالي Retail Pro</label>
+            <input id="total-pos" type="number" step="0.01" oninput="evaluateMatch()" />
+          </div>
+        </div>
+        <div class="row">
+          <label style="margin:0; font-weight:500;"><input type="checkbox" id="chk-14006" onchange="evaluateMatch()" /> يحتوي على 14006 TALABAT</label>
+          <label style="margin:0; font-weight:500;"><input type="checkbox" id="chk-acco" onchange="evaluateMatch()" /> مسدد على Talabat On Acco</label>
+        </div>
+        <div id="match-verdict" class="row"></div>
+        <div class="row">
+          <input id="order-note" placeholder="ملاحظة (نقص / تبديل / كوبون غلط)..." style="flex:1; min-width:220px;" />
+          <button class="btn-ok" onclick="saveOrderLog()">حفظ في سجل الاستثناءات</button>
+          <button class="btn-secondary" onclick="newOrder()">أوردر جديد</button>
+        </div>
+      </div>
+    </section>
+
+    
+    <section id="tab-scan" class="tab-panel">
+      <div class="card">
+        <h3>أصناف الأوردر (بتتملي من ريسيت الكاشير)</h3>
+        <div class="row">
+          <input id="expect-code" list="product-options" placeholder="اختار المنتج أو اكتب الباركود" style="flex:1; min-width:200px;" />
+          <datalist id="product-options"></datalist>
+          <input id="expect-qty" type="number" min="1" value="1" style="width:80px;" />
+          <button class="btn-primary" onclick="addExpected()">إضافة</button>
+          <button class="btn-secondary" onclick="newOrder()">أوردر جديد</button>
+        </div>
+        <ul id="expected-list" class="item-list"></ul>
+        <div id="expected-verdict" class="row"></div>
+      </div>
+      <div class="card">
+        <h3>ماسح باركود منتجات السيت</h3>
+        <div class="row">
+          <button class="btn-primary" onclick="startCameraScanner()">فتح الكاميرا لمسح الباركود</button>
+          <button class="btn-secondary" onclick="stopCameraScanner()">إيقاف الكاميرا</button>
+          <input id="manual-barcode" placeholder="أو اكتب/امسح الباركود بقارئ USB ثم Enter" onkeydown="if(event.key==='Enter'){ lastScan={code:'',time:0}; handleBarcode(this.value); }" style="flex:1; min-width:220px;" />
+        </div>
+        <label>الكاميرا المباشرة مش بتفتح؟ صوّر الباركود من هنا</label>
+        <input type="file" accept="image/*" capture="environment" onchange="scanPhoto(event)" />
+        <div id="scanner-status" class="row"></div>
+        <div id="qr-reader"></div>
+        <video id="cam" playsinline muted style="display:none; width:100%; max-width:420px; margin:10px auto; border-radius:8px;"></video>
+        <div id="last-scan" class="row"></div>
+        <ul id="scanned-items" class="item-list"></ul>
+      </div>
+
+      <div class="card">
+        <h3>كتالوج المنتجات (مشترك لكل الموظفين)</h3>
+        <div id="cloud-status" class="row"></div>
+        <div class="row"><button class="btn-secondary" onclick="loadProducts()">تحديث القايمة</button></div>
+        <div id="login-box">
+          <label>دخول المدير (للإضافة والتعديل)</label>
+          <div class="grid">
+            <input id="admin-email" type="email" placeholder="الإيميل" autocomplete="username" />
+            <input id="admin-pass" type="password" placeholder="الباسورد" autocomplete="current-password" />
+          </div>
+          <div class="row"><button class="btn-primary" onclick="login()">دخول</button></div>
+        </div>
+        <div id="admin-box" style="display:none;">
+          <div class="row"><small id="admin-name"></small><button class="btn-secondary" onclick="setSession(null)">خروج</button></div>
+          <div class="grid">
+            <input id="retail-code" placeholder="باركود / SKU" />
+            <input id="retail-ar" placeholder="الاسم العربي" />
+            <input id="retail-en" placeholder="الاسم الإنجليزي (اختياري)" />
+            <input id="retail-price" type="number" step="0.01" placeholder="السعر" />
+          </div>
+          <label>صورة المنتج</label>
+          <input id="retail-img" type="file" accept="image/*" />
+          <div class="row">
+            <button id="save-product" class="btn-primary" onclick="addRetailItem()">حفظ المنتج</button>
+            <label class="btn-secondary" style="margin:0; cursor:pointer;">
+              رفع شيت إكسيل بالمنتجات
+              <input type="file" accept=".xlsx,.xls,.csv" hidden onchange="importSheet(event)" />
+            </label>
+          </div>
+        </div>
+        <input id="retail-search" placeholder="بحث بالاسم أو الباركود" oninput="renderRetailTable()" style="margin-top:12px;" />
+        <label style="font-weight:500;"><input type="checkbox" id="no-img-only" style="width:auto;" onchange="renderRetailTable()" /> المنتجات اللي من غير صورة بس</label>
+        <table style="margin-top:12px;">
+          <thead><tr><th>الصورة</th><th>الباركود</th><th>الاسم العربي</th><th>الاسم الإنجليزي</th><th>السعر</th><th></th></tr></thead>
+          <tbody id="retail-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    
+    <section id="tab-food" class="tab-panel">
+      <div class="card">
+        <h3>اختيار سريع للكوفي والفود (الاسم + الحجم)</h3>
+        <label>اختر الصنف</label>
+        <div id="food-chips" class="chips"></div>
+        <label>اختر الحجم</label>
+        <div id="size-chips" class="chips">
+          <button type="button" class="chip selected" onclick="selectSize('صغير', this)">صغير</button>
+          <button type="button" class="chip" onclick="selectSize('وسط', this)">وسط</button>
+          <button type="button" class="chip" onclick="selectSize('كبير', this)">كبير</button>
+        </div>
+        <div class="row">
+          <input id="food-qty" type="number" min="1" value="1" style="width:90px;" />
+          <button class="btn-primary" onclick="addFoodToOrder()">إضافة للأوردر</button>
+        </div>
+        <ul id="food-order-list" class="item-list"></ul>
+      </div>
+
+      <div class="card">
+        <h3>إدارة قائمة الكوفي والفود</h3>
+        <div class="grid">
+          <input id="food-code" placeholder="كود الصنف" />
+          <input id="food-ar" placeholder="اسم الصنف (مثال: لاتيه)" />
+          <input id="food-cat" placeholder="التصنيف (كوفي / فود)" />
+          <input id="food-price" type="number" step="0.01" placeholder="السعر الأساسي" />
+        </div>
+        <div class="row">
+          <button class="btn-primary" onclick="addFoodCatalogItem()">إضافة للقائمة</button>
+          <label class="btn-secondary" style="margin:0; cursor:pointer;">
+            استيراد CSV للكوفي والفود
+            <input type="file" accept=".csv" hidden onchange="importCSV(event, 'food')" />
+          </label>
+        </div>
+      </div>
+    </section>
+
+    
+    <section id="tab-logs" class="tab-panel">
+      <div class="card">
+        <h3>سجل المطابقة والاستثناءات</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>الوقت</th><th>رقم الأوردر</th><th>الدفع</th><th>طلبات</th><th>POS</th><th>14006</th><th>On Acco</th><th>الحالة</th><th>ملاحظة</th><th>الأصناف</th>
+            </tr>
+          </thead>
+          <tbody id="logs-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const STORAGE_KEYS = {
+      retail: 'otr_cloud_cache',
+      food: 'otr_food_catalog_v2',
+      logs: 'otr_match_logs_v2'
+    };
+
+    function load(key, fallback) {
+      try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch (_) { return fallback; }
+    }
+    function esc(v) {
+      return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+    function latinDigits(t) {
+      return t.replace(/[٠-٩]/g, d => d.charCodeAt(0) - 0x660);
+    }
+
+    let state = {
+      retail: load('otr_cloud_cache', []),
+      food: load(STORAGE_KEYS.food, [
+        { code: 'CF01', ar: 'لاتيه', cat: 'كوفي', price: 65 },
+        { code: 'CF02', ar: 'كابتشينو', cat: 'كوفي', price: 65 },
+        { code: 'FD01', ar: 'ساندويتش تركي', cat: 'فود', price: 95 }
+      ]),
+      logs: load(STORAGE_KEYS.logs, []),
+      selectedFood: null,
+      selectedSize: 'صغير',
+      scanned: [],
+      foodOrder: [],
+      ocrText: { talabat: '', pos: '' }
+    };
+
+    const SB_URL = 'https://heydjwxvuerlugukqkgv.supabase.co';
+    const SB_KEY = 'sb_publishable_Z7KmKnVioqrmNgR95fAZbA_73Pe7SCt';
+    const SESSION_KEY = 'otr_admin_session';
+    let session = load(SESSION_KEY, null);
+    let expected = [];
+
+    function setSession(data) {
+      session = data ? { access: data.access_token, refresh: data.refresh_token, exp: Date.now() + (data.expires_in - 60) * 1000, email: data.user?.email } : null;
+      try { localStorage.setItem(SESSION_KEY, JSON.stringify(session)); } catch (_) {}
+      renderAuth();
+    }
+
+    async function authRequest(grant, body) {
+      const res = await fetch(`${SB_URL}/auth/v1/token?grant_type=${grant}`, {
+        method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+      });
+      if (!res.ok) throw new Error('auth ' + res.status);
+      setSession(await res.json());
+    }
+
+    async function sb(path, options = {}, asAdmin = false) {
+      const headers = { apikey: SB_KEY, ...(options.headers || {}) };
+      if (asAdmin) {
+        if (!session) throw new Error('سجّل دخول المدير الأول');
+        if (Date.now() > session.exp) {
+          try { await authRequest('refresh_token', { refresh_token: session.refresh }); }
+          catch (_) { setSession(null); throw new Error('انتهت الجلسة، سجّل الدخول تاني'); }
+        }
+        headers.Authorization = 'Bearer ' + session.access;
+      }
+      const res = await fetch(SB_URL + path, { ...options, headers });
+      if (!res.ok) throw new Error(`خطأ ${res.status}: ${(await res.text()).slice(0, 150)}`);
+      return res;
+    }
+
+    function cloudStatus(kind, text) {
+      document.getElementById('cloud-status').innerHTML = `<span class="badge badge-${kind}">${esc(text)}</span>`;
+    }
+
+    async function loadProducts() {
+      try {
+        const all = [];
+        for (let offset = 0; ; offset += 1000) {
+          const rows = await (await sb(`/rest/v1/otr_products?select=*&order=name_ar,barcode&limit=1000&offset=${offset}`)).json();
+          all.push(...rows);
+          if (rows.length < 1000) break;
+        }
+        state.retail = all.map(r => ({ code: r.barcode, ar: r.name_ar, en: r.name_en || '', price: Number(r.price), img: r.image_url || '' }));
+        saveState();
+        cloudStatus('ok', `متصل — ${all.length} منتج`);
+      } catch (_) {
+        cloudStatus('err', 'تعذر الاتصال بقاعدة البيانات — معروضة آخر نسخة محفوظة');
+      }
+      renderRetailTable();
+    }
+
+    async function login() {
+      try {
+        await authRequest('password', {
+          email: document.getElementById('admin-email').value.trim().toLowerCase(),
+          password: document.getElementById('admin-pass').value
+        });
+        document.getElementById('admin-pass').value = '';
+      } catch (_) { alert('الدخول فشل. راجع الإيميل والباسورد والإنترنت.'); }
+    }
+
+    function renderAuth() {
+      document.getElementById('login-box').style.display = session ? 'none' : '';
+      document.getElementById('admin-box').style.display = session ? '' : 'none';
+      document.getElementById('admin-name').textContent = session?.email || '';
+      renderRetailTable();
+    }
+
+    async function shrinkImage(file) {
+      const bmp = await createImageBitmap(file);
+      const scale = Math.min(1, 800 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * scale);
+      c.height = Math.round(bmp.height * scale);
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('تعذر تجهيز الصورة')), 'image/jpeg', 0.8));
+    }
+
+    async function upsertProducts(rows) {
+      await sb('/rest/v1/otr_products?on_conflict=barcode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify(rows)
+      }, true);
+    }
+
+    async function addRetailItem() {
+      const val = id => document.getElementById(id).value.trim();
+      const code = val('retail-code'), ar = val('retail-ar'), price = parseFloat(val('retail-price'));
+      if (!code || !ar || Number.isNaN(price)) return alert('اكتب الباركود والاسم والسعر.');
+      const btn = document.getElementById('save-product');
+      btn.disabled = true;
+      try {
+        const row = { barcode: code, name_ar: ar, price, updated_at: new Date().toISOString() };
+        if (val('retail-en')) row.name_en = val('retail-en');
+        const file = document.getElementById('retail-img').files[0];
+        if (file) {
+          row.image_url = await uploadImage(code, file);
+        }
+        await upsertProducts([row]);
+        ['retail-code', 'retail-ar', 'retail-en', 'retail-price', 'retail-img'].forEach(id => document.getElementById(id).value = '');
+        await loadProducts();
+        alert('تم الحفظ، وظاهر لكل الموظفين.');
+      } catch (err) { alert('لم يتم الحفظ. ' + err.message); }
+      btn.disabled = false;
+    }
+
+    async function uploadImage(code, file) {
+      const path = `${code.replace(/[^\w-]/g, '_')}-${Date.now()}.jpg`;
+      await sb('/storage/v1/object/otr-products/' + path, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: await shrinkImage(file) }, true);
+      return `${SB_URL}/storage/v1/object/public/otr-products/${path}`;
+    }
+
+    async function addPhoto(event, i) {
+      const file = event.target.files?.[0];
+      const p = state.retail[i];
+      if (!file || !p) return;
+      cloudStatus('warn', 'جاري رفع صورة ' + p.ar + '...');
+      try {
+        const image_url = await uploadImage(p.code, file);
+        await sb('/rest/v1/otr_products?barcode=eq.' + encodeURIComponent(p.code), {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image_url })
+        }, true);
+        await loadProducts();
+      } catch (err) { alert('لم يتم رفع الصورة. ' + err.message); }
+    }
+
+    function findColumn(header, words) {
+      return header.findIndex(h => words.some(w => h.includes(w)));
+    }
+
+    async function importSheet(event) {
+      const file = event.target.files?.[0];
+      event.target.value = '';
+      if (!file) return;
+      if (typeof XLSX === 'undefined') return alert('مكتبة الإكسيل لم تتحمل. تأكد من الإنترنت.');
+      try {
+        const book = XLSX.read(await file.arrayBuffer(), file.name.toLowerCase().endsWith('.csv') ? { raw: true } : {});
+        const rows = XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]], { header: 1, raw: true, defval: '' });
+        const header = (rows[0] || []).map(h => String(h).trim().toLowerCase());
+        const col = {
+          code: findColumn(header, ['barcode', 'باركود', 'sku', 'upc', 'كود']),
+          ar: findColumn(header, ['arabic', 'عربي', 'اسم', 'الصنف', 'name', 'description']),
+          en: findColumn(header, ['english', 'انجليزي', 'إنجليزي']),
+          price: findColumn(header, ['price', 'سعر'])
+        };
+        if (col.code < 0 || col.ar < 0 || col.price < 0) return alert('أول صف لازم يكون فيه عناوين: الباركود، الاسم العربي، السعر.');
+        const text = (r, i) => i < 0 ? '' : String(r[i] ?? '').trim();
+        const map = new Map();
+        let bad = 0;
+        rows.slice(1).forEach(r => {
+          if (r.every(v => v === '')) return;
+          const barcode = latinDigits(text(r, col.code)), name_ar = text(r, col.ar);
+          const price = parseFloat(latinDigits(text(r, col.price)).replace(/[,٫]/g, '.'));
+          if (!barcode || !name_ar || Number.isNaN(price) || /e\+/i.test(barcode)) { bad++; return; }
+          map.set(barcode, { barcode, name_ar, name_en: text(r, col.en) || null, price });
+        });
+        const good = [...map.values()];
+        if (!good.length) return alert('مفيش صفوف صالحة في الشيت.');
+        if (!confirm(`رفع ${good.length} منتج؟ (صفوف ناقصة أو غلط: ${bad})`)) return;
+        cloudStatus('warn', 'جاري رفع المنتجات...');
+        for (let i = 0; i < good.length; i += 500) await upsertProducts(good.slice(i, i + 500));
+        alert(`تم رفع ${good.length} منتج.`);
+      } catch (err) { alert('الرفع لم يكتمل. ' + err.message); }
+      await loadProducts();
+    }
+
+    function editProduct(i) {
+      const p = state.retail[i];
+      document.getElementById('retail-code').value = p.code;
+      document.getElementById('retail-ar').value = p.ar;
+      document.getElementById('retail-en').value = p.en;
+      document.getElementById('retail-price').value = p.price;
+      document.getElementById('retail-ar').scrollIntoView({ block: 'center' });
+    }
+
+    async function deleteProduct(i) {
+      const p = state.retail[i];
+      if (!confirm(`حذف "${p.ar}" لكل الموظفين؟`)) return;
+      try {
+        await sb('/rest/v1/otr_products?barcode=eq.' + encodeURIComponent(p.code), { method: 'DELETE' }, true);
+        await loadProducts();
+      } catch (err) { alert('لم يتم الحذف. ' + err.message); }
+    }
+
+    function thumb(p, size) {
+      return p?.img ? `<img src="${esc(p.img)}" alt="" style="width:${size}px;height:${size}px;object-fit:contain;border-radius:8px;background:#fff;">` : '';
+    }
+
+    function renderRetailTable() {
+      const q = (document.getElementById('retail-search')?.value || '').trim().toLowerCase();
+      document.getElementById('retail-tbody').innerHTML = state.retail.map((r, i) => ({ r, i }))
+        .filter(({ r }) => !document.getElementById('no-img-only')?.checked || !r.img)
+        .filter(({ r }) => !q || (r.code + ' ' + r.ar + ' ' + r.en).toLowerCase().includes(q))
+        .map(({ r, i }) => `<tr><td>${thumb(r, 48)}${session ? `<label class="btn-secondary" style="display:inline-block;cursor:pointer;padding:4px 8px;border-radius:8px;white-space:nowrap;">📷 صورة<input type="file" accept="image/*" hidden onchange="addPhoto(event, ${i})" /></label>` : ''}</td><td>${esc(r.code)}</td><td>${esc(r.ar)}</td><td>${esc(r.en || '-')}</td><td>${esc(r.price)}</td>
+          <td>${session ? `<button class="btn-secondary" onclick="editProduct(${i})">تعديل</button> <button class="btn-secondary" onclick="deleteProduct(${i})">حذف</button>` : ''}</td></tr>`).join('');
+      document.getElementById('product-options').innerHTML = state.retail.map(r => `<option value="${esc(r.code)}">${esc(r.ar)}</option>`).join('');
+    }
+
+    // مطابقة أصناف الأوردر بالمسح
+    function addExpected() {
+      const input = document.getElementById('expect-code');
+      const q = input.value.trim();
+      const p = state.retail.find(r => r.code === q || r.ar === q);
+      if (!p) return alert('المنتج مش موجود في الكتالوج. اختاره من القايمة.');
+      const qty = Math.max(1, parseInt(document.getElementById('expect-qty').value, 10) || 1);
+      const row = expected.find(e => e.code === p.code);
+      if (row) row.qty += qty; else expected.push({ code: p.code, qty, done: 0 });
+      input.value = '';
+      document.getElementById('expect-qty').value = 1;
+      renderExpected();
+    }
+
+    function removeExpected(i) { expected.splice(i, 1); renderExpected(); }
+
+    function checklistStatus() {
+      if (!expected.length) return '';
+      const missing = expected.reduce((n, e) => n + e.qty - e.done, 0);
+      return missing ? `ناقص ${missing} قطعة في المسح` : 'الأصناف مطابقة';
+    }
+
+    function renderExpected() {
+      let total = 0;
+      document.getElementById('expected-list').innerHTML = expected.map((e, i) => {
+        const p = state.retail.find(r => r.code === e.code);
+        total += (p?.price || 0) * e.qty;
+        return `<li><span style="display:flex;gap:8px;align-items:center;">${thumb(p, 48)} ${esc(p?.ar || e.code)} — ${esc(p?.price)} ج</span>
+          <span><span class="badge ${e.done === e.qty ? 'badge-ok' : 'badge-warn'}">${e.done} / ${e.qty}</span>
+          <button class="btn-secondary" onclick="removeExpected(${i})">حذف</button></span></li>`;
+      }).join('');
+      const s = checklistStatus();
+      document.getElementById('expected-verdict').innerHTML = !s ? '' : s === 'الأصناف مطابقة' && ['', 'الريسيتين متطابقين'].includes(receiptStatus())
+        ? `<span class="badge badge-ok">✅ جاهز للتسليم للطيار — الإجمالي ${total.toFixed(2)}</span>`
+        : `<span class="badge badge-warn">${s === 'الأصناف مطابقة' ? s + ' لكن ' + receiptStatus() : s} — الإجمالي ${total.toFixed(2)}</span>`;
+    }
+
+    function showScan(code, product) {
+      let kind = product ? 'ok' : 'warn', msg = product ? '' : 'صنف غير مسجل';
+      if (expected.length) {
+        const row = expected.find(e => e.code === code);
+        if (!row) { kind = 'err'; msg = '⛔ صنف غلط — مش في الأوردر'; }
+        else if (row.done >= row.qty) { kind = 'err'; msg = '⛔ كمية زيادة'; }
+        else { row.done++; msg = '✅ صح'; }
+        renderExpected();
+      }
+      document.getElementById('last-scan').innerHTML = `<div style="text-align:center;width:100%;">${thumb(product, 180)}
+        <h2 style="margin:6px 0;">${esc(product ? product.ar : code)}</h2>
+        ${product ? `<div style="font-size:22px;font-weight:700;">${esc(product.price)} ج</div>` : ''}
+        ${msg ? `<span class="badge badge-${kind}">${msg}</span>` : ''}</div>`;
+      if (kind === 'err') navigator.vibrate?.([200, 100, 200]);
+    }
+
+    let html5QrCode = null;
+    let lastScan = { code: '', time: 0 };
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.retail, JSON.stringify(state.retail));
+        localStorage.setItem(STORAGE_KEYS.food, JSON.stringify(state.food));
+        localStorage.setItem(STORAGE_KEYS.logs, JSON.stringify(state.logs));
+      } catch (_) {
+        alert('المتصفح لم يحفظ البيانات. صدّر CSV قبل إغلاق الصفحة.');
+      }
+    }
+
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === tabName);
+      });
+      document.querySelectorAll('.tab-panel').forEach(panel => {
+        panel.classList.toggle('active', panel.id === 'tab-' + tabName);
+      });
+      if (tabName !== 'scan') stopCameraScanner();
+    }
+
+    // ===== قراءة ومقارنة الريسيتين =====
+    let receipt = { pos: null, talabat: null, confirmed: false };
+
+    function money(s) { return Math.round(parseFloat(String(s).replace(/\s/g, '').replace(',', '.')) * 100) / 100; }
+
+    function parsePOS(text) {
+      const items = [];
+      text.split('\n').forEach(line => {
+        const m = line.match(/(?:^|\D)(\d{8,14})(?!\d)(.*)$/);
+        if (!m) return;
+        const rest = m[2].replace(/\d{1,2}\s*%.*$/, '');
+        const nums = (rest.match(/\d+\s?[.,]\s?\d{2}(?!\d)/g) || []).map(money);
+        if (!nums.length) return;
+        const price = nums[0], value = nums[nums.length - 1];
+        const read = parseInt((rest.match(/^\D*?(\d{1,3})(?![\d.,])/) || [])[1], 10);
+        const calc = nums.length > 1 && price ? value / price : NaN;
+        items.push({ code: m[1], qty: Number.isInteger(calc) && calc > 0 ? calc : (read || 1), value });
+      });
+      return {
+        items,
+        total: money((text.match(/Total\s*Amount\D{0,5}(\d+\s?[.,]\s?\d{2})/i) || [])[1]),
+        count: parseInt((text.match(/[I1lt]tem\s*N\D{0,4}(\d+)/i) || [])[1], 10),
+        coupon: /14006|4006\s*TALABAT/i.test(text),
+        onAcco: /on\s*acco/i.test(text)
+      };
+    }
+
+    function parseTalabat(text) {
+      const clean = latinDigits(text).replace(/[\u200e\u200f\u202a-\u202e]/g, '')
+        .replace(/(\d{2,3})[.,]?(\d)(?![\d.,])([^\n]*)\n[^\S\n]*(\d)(?!\S)/g, '$1.$2$4$3');
+      let start = clean.search(/عناصر|عنصر/);
+      if (start < 0) start = clean.search(/CREDIT.?CARD|CASH/i);
+      const body = start < 0 ? clean : clean.slice(start);
+      const amounts = (body.match(/\d+[.,]\d{2}(?!\d)/g) || []).map(money);
+      const qtys = [];
+      // الكميات قبل أول سطر إجمالي
+      const re = /[x×X*]\s*(\d{1,2})(?![\d.,])|(?<![\d.,])(\d{1,2})\s*[x×X*](?![A-Za-z0-9])/g;
+      let m;
+      while ((m = re.exec(body))) qtys.push(parseInt(m[1] || m[2], 10));
+      const n = qtys.length;
+      return {
+        items: qtys.map((qty, i) => ({ qty, value: amounts[i] ?? NaN })),
+        total: n ? amounts[n] ?? NaN : NaN,
+        orderId: (clean.match(/#\s*(\d{3,6})(?!\d)/) || [])[1] || '',
+        pay: /CREDIT.?CARD/i.test(clean) ? 'CREDIT_CARD' : /CASH/i.test(clean) ? 'CASH' : '',
+        text: clean
+      };
+    }
+
+    function compareReceipts() {
+      const { pos, talabat } = receipt;
+      const issues = [];
+      if (!pos || !talabat) return ['صوّر الريسيتين'];
+      const sum = (list, k) => Math.round(list.reduce((n, x) => n + (Number(x[k]) || 0), 0) * 100) / 100;
+      const key = list => list.map(x => `${Number(x.qty)}×${Number(x.value).toFixed(2)}`).sort().join(' ، ');
+      if (!pos.items.length) issues.push('لم تتم قراءة أصناف الكاشير');
+      if (!talabat.items.length) issues.push('لم تتم قراءة أصناف طلبات');
+      if (pos.items.length !== talabat.items.length) issues.push(`عدد الأصناف مختلف (كاشير ${pos.items.length} / طلبات ${talabat.items.length})`);
+      else if (key(pos.items) !== key(talabat.items)) issues.push(`الكميات أو القيم مختلفة (كاشير: ${key(pos.items)} | طلبات: ${key(talabat.items)})`);
+      if (!(Math.abs(pos.total - talabat.total) <= 0.5)) issues.push(`الإجمالي قبل الرسوم مختلف أو غير مقروء (كاشير ${pos.total} / طلبات ${talabat.total})`);
+      if (!(Math.abs(sum(pos.items, 'value') - pos.total) <= 0.5)) issues.push('مجموع أصناف الكاشير لا يساوي إجماليه');
+      if (!(Math.abs(sum(talabat.items, 'value') - talabat.total) <= 0.5)) issues.push('مجموع أصناف طلبات لا يساوي إجماليه');
+      if (!Number.isNaN(pos.count) && sum(pos.items, 'qty') !== pos.count) issues.push(`عدد القطع المقروء لا يساوي ItemN (${pos.count})`);
+      if (!pos.coupon) issues.push('ينقص 14006 TALABAT');
+      if (talabat.pay !== 'CASH' && !pos.onAcco) issues.push('ينقص Talabat On Acco');
+      return issues;
+    }
+
+    function receiptStatus() {
+      if (!receipt.pos && !receipt.talabat) return '';
+      if (compareReceipts().length) return 'الريسيتين غير متطابقين';
+      return receipt.confirmed ? 'الريسيتين متطابقين' : 'لم يتم تأكيد أسماء الأصناف';
+    }
+
+    function editLine(side, i, field, value) {
+      receipt[side].items[i][field] = field === 'code' ? value.trim() : parseFloat(latinDigits(value));
+      applyReceipts();
+    }
+    function addLine(side) {
+      receipt[side] = receipt[side] || (side === 'pos' ? { items: [], total: NaN, count: NaN } : { items: [], total: NaN, text: '', pay: '' });
+      receipt[side].items.push({ code: '', qty: 1, value: 0 });
+      applyReceipts();
+    }
+    function removeLine(side, i) { receipt[side].items.splice(i, 1); applyReceipts(); }
+    function editTotal(side, value) { receipt[side].total = parseFloat(latinDigits(value)); applyReceipts(); }
+
+    function applyReceipts() {
+      receipt.confirmed = false;
+      const { pos, talabat } = receipt;
+      const set = (id, v) => { document.getElementById(id).value = Number.isNaN(v) || v === undefined ? '' : v; };
+      if (talabat) {
+        set('total-talabat', talabat.total);
+        if (talabat.orderId) set('order-id', talabat.orderId);
+        if (talabat.pay) set('pay-type', talabat.pay);
+      }
+      if (pos) {
+        set('total-pos', pos.total);
+        document.getElementById('chk-14006').checked = !!pos.coupon;
+        document.getElementById('chk-acco').checked = !!pos.onAcco;
+        // أصناف الكاشير تتحط تلقائياً في قايمة المسح
+        const next = [];
+        pos.items.filter(x => x.code && x.qty > 0).forEach(x => {
+          const row = next.find(e => e.code === x.code);
+          if (row) row.qty += x.qty;
+          else next.push({ code: x.code, qty: x.qty, done: expected.find(e => e.code === x.code)?.done || 0 });
+        });
+        next.forEach(e => e.done = Math.min(e.done, e.qty));
+        expected = next;
+      }
+      renderReceipts();
+      renderExpected();
+      evaluateMatch();
+    }
+
+    function renderReceipts() {
+      const field = (side, i, name, v, w) => `<input value="${esc(Number.isNaN(v) ? '' : v)}" style="width:${w}px" onchange="editLine('${side}',${i},'${name}',this.value)">`;
+      const norm = s => String(s).replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+      ['talabat', 'pos'].forEach(side => {
+        const data = receipt[side];
+        document.getElementById('lines-' + side).innerHTML = !data ? '' : data.items.map((x, i) => {
+          let info = '';
+          if (side === 'pos') {
+            const p = state.retail.find(r => r.code === x.code);
+            const word = p ? norm(p.ar).split(' ')[0] : '';
+            const seen = !receipt.talabat || norm(receipt.talabat.text).includes(word);
+            info = p ? `${thumb(p, 48)} <span>${esc(p.ar)}${seen ? '' : ' <span class="badge badge-warn">اتأكد من الاسم</span>'}</span>` : '<span class="badge badge-warn">غير مسجل</span>';
+          }
+          return `<li style="flex-wrap:wrap;gap:6px;">${info}
+            ${side === 'pos' ? 'باركود ' + field(side, i, 'code', x.code, 140) : ''}
+            <span>كمية ${field(side, i, 'qty', x.qty, 60)} قيمة ${field(side, i, 'value', x.value, 90)}
+            <button class="btn-secondary" onclick="removeLine('${side}',${i})">حذف</button></span></li>`;
+        }).join('') + `<li>الإجمالي قبل الرسوم <input value="${esc(Number.isNaN(data.total) ? '' : data.total)}" style="width:110px" onchange="editTotal('${side}',this.value)"></li>`;
+      });
+      const el = document.getElementById('receipt-verdict');
+      if (!receipt.pos && !receipt.talabat) { el.innerHTML = ''; return; }
+      const issues = compareReceipts();
+      el.innerHTML = issues.length
+        ? `<span class="badge badge-err">⛔ ${esc(issues.join(' • '))}</span>`
+        : `<span class="badge badge-ok">✅ الكميات والقيم والإجمالي متطابقين</span>
+           <label style="font-weight:600;"><input type="checkbox" style="width:auto" ${receipt.confirmed ? 'checked' : ''} onchange="receipt.confirmed=this.checked;renderExpected()"> راجعت أسماء الأصناف على ريسيت طلبات</label>
+           <button class="btn-primary" onclick="switchTab('scan')">ابدأ مسح المنتجات</button>`;
+    }
+
+    // تكبير الصورة وتحويلها أبيض وأسود قبل القراءة
+    async function prepareImage(file) {
+      const bmp = await createImageBitmap(file);
+      const scale = Math.min(2, 2200 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * scale);
+      c.height = Math.round(bmp.height * scale);
+      const ctx = c.getContext('2d');
+      ctx.filter = 'grayscale(1) contrast(1.3)';
+      ctx.drawImage(bmp, 0, 0, c.width, c.height);
+      return c;
+    }
+
+    async function runOCR(event, side) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const statusEl = document.getElementById(`ocr-${side}-status`);
+      const textEl = document.getElementById(`ocr-${side}-text`);
+      statusEl.innerHTML = '<span class="badge badge-warn">جاري قراءة الصورة... (ممكن تاخد دقيقة)</span>';
+      receipt[side] = null;
+      receipt.confirmed = false;
+      renderReceipts();
+      let worker;
+      try {
+        worker = await Tesseract.createWorker(side === 'pos' ? 'eng' : 'ara+eng');
+        await worker.setParameters({ tessedit_pageseg_mode: '4' });
+        const text = latinDigits((await worker.recognize(await prepareImage(file))).data.text || '');
+        textEl.textContent = text.trim() || 'لم يتم التقاط نص واضح.';
+        receipt[side] = side === 'pos' ? parsePOS(text) : parseTalabat(text);
+        const ok = receipt[side].items.length;
+        statusEl.innerHTML = ok ? '<span class="badge badge-ok">تمت القراءة — راجع الأرقام</span>' : '<span class="badge badge-err">مفيش أصناف — صوّر الريسيت أقرب وأوضح</span>';
+        applyReceipts();
+      } catch (err) {
+        statusEl.innerHTML = '<span class="badge badge-err">تعذر قراءة الصورة — تأكد من الإنترنت</span>';
+      } finally {
+        if (worker) await worker.terminate();
+      }
+    }
+
+    function evaluateMatch() {
+      const payType = document.getElementById('pay-type').value;
+      const tTal = parseFloat(document.getElementById('total-talabat').value);
+      const tPos = parseFloat(document.getElementById('total-pos').value);
+      const has14006 = document.getElementById('chk-14006').checked;
+      const hasAcco = document.getElementById('chk-acco').checked;
+
+      const issues = [];
+      if (!has14006) issues.push('ينقص اختيار 14006 TALABAT');
+      if (payType === 'CREDIT_CARD' && !hasAcco) issues.push('الطلب مدفوع مسبقاً ويجب تسجيله Talabat On Acco');
+      if (Number.isNaN(tTal) || Number.isNaN(tPos)) {
+        issues.push('أدخل الإجماليين للمقارنة');
+      } else if (Math.abs(tTal - tPos) > 0.5) {
+        issues.push(`فرق في الإجمالي (${tTal} مقابل ${tPos})`);
+      }
+
+      const el = document.getElementById('match-verdict');
+      if (issues.length === 0) {
+        el.innerHTML = '<span class="badge badge-ok">مطابق ومضروب صح</span>';
+      } else {
+        el.innerHTML = `<span class="badge badge-err">تحذير: ${issues.join(' • ')}</span>`;
+      }
+      return issues.length === 0 ? 'مطابق' : issues.join(' | ');
+    }
+
+    function saveOrderLog() {
+      const status = [evaluateMatch(), receiptStatus(), checklistStatus()].filter(Boolean).join(' | ');
+      state.logs.unshift({
+        time: new Date().toLocaleString('ar-EG'),
+        orderId: document.getElementById('order-id').value || '-',
+        payType: document.getElementById('pay-type').value,
+        totalTalabat: document.getElementById('total-talabat').value || '-',
+        totalPos: document.getElementById('total-pos').value || '-',
+        has14006: document.getElementById('chk-14006').checked ? 'نعم' : 'لا',
+        hasAcco: document.getElementById('chk-acco').checked ? 'نعم' : 'لا',
+        status,
+        note: document.getElementById('order-note').value || '',
+        items: [
+          ...state.scanned.map(i => i.name + ' [' + i.code + ']'),
+          ...state.foodOrder.map(x => x.qty + '× ' + x.name + ' (' + x.size + ')')
+        ].join(' + ')
+      });
+      saveState();
+      renderLogs();
+      alert('تم حفظ الأوردر في سجل الاستثناءات.');
+    }
+
+    const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf', 'qr_code'];
+    let camStream = null;
+    let camRun = 0;
+
+    function makeDetector() {
+      try { return new BarcodeDetectionAPI.BarcodeDetector({ formats: FORMATS }); } catch (_) { return null; }
+    }
+
+    // قارئ أقوى للباركود الخطي (خصوصاً على iPhone)
+    async function startStrongScanner(detector, statusEl) {
+      await stopCameraScanner();
+      const run = camRun;
+      const video = document.getElementById('cam');
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }
+      });
+      if (run !== camRun) { stream.getTracks().forEach(t => t.stop()); return; }
+      camStream = stream;
+      video.srcObject = stream;
+      video.style.display = 'block';
+      await video.play();
+      statusEl.innerHTML = '<span class="badge badge-ok">الكاميرا تعمل — الباركود أفقي وعلى بعد 10-20 سم</span>';
+      let held = '';
+      let seenAt = 0;
+      const tick = async () => {
+        if (run !== camRun) return;
+        try {
+          const found = await detector.detect(video);
+          if (run !== camRun) return;
+          const code = found[0]?.rawValue || '';
+          if (code && code !== held) {
+            lastScan = { code: '', time: 0 };
+            handleBarcode(code);
+            statusEl.innerHTML = '<span class="badge badge-ok">تمت قراءة: ' + esc(code) + '</span>';
+            navigator.vibrate?.(80);
+          }
+          if (code) { held = code; seenAt = Date.now(); }
+          else if (Date.now() - seenAt > 1200) held = '';
+        } catch (_) {
+          statusEl.innerHTML = '<span class="badge badge-err">تعذر تشغيل قارئ الباركود — تأكد من الإنترنت</span>';
+        }
+        setTimeout(tick, 200);
+      };
+      tick();
+    }
+
+    async function startCameraScanner() {
+      const statusEl = document.getElementById('scanner-status');
+      const detector = makeDetector();
+      if (detector) {
+        try { await startStrongScanner(detector, statusEl); }
+        catch (_) { statusEl.innerHTML = '<span class="badge badge-err">تعذر فتح الكاميرا (تحقق من الصلاحيات أو HTTPS)</span>'; }
+        return;
+      }
+      if (typeof Html5Qrcode === 'undefined') {
+        statusEl.innerHTML = '<span class="badge badge-err">مكتبة الكاميرا غير متاحة — استخدم قارئ USB</span>';
+        return;
+      }
+      try {
+        if (!html5QrCode) html5QrCode = new Html5Qrcode('qr-reader');
+        await html5QrCode.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 260, height: 140 } },
+          (decodedText) => handleBarcode(decodedText),
+          () => {}
+        );
+        statusEl.innerHTML = '<span class="badge badge-ok">الكاميرا تعمل — وجّهها نحو الباركود</span>';
+      } catch (err) {
+        statusEl.innerHTML = '<span class="badge badge-err">تعذر فتح الكاميرا (تحقق من الصلاحيات أو HTTPS/localhost)</span>';
+      }
+    }
+
+    async function stopCameraScanner() {
+      camRun++;
+      if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+      document.getElementById('cam').style.display = 'none';
+      if (html5QrCode && html5QrCode.isScanning) {
+        try { await html5QrCode.stop(); } catch (_) {}
+      }
+      document.getElementById('scanner-status').innerHTML = '';
+    }
+
+    async function scanPhoto(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      await stopCameraScanner();
+      const statusEl = document.getElementById('scanner-status');
+      statusEl.innerHTML = '<span class="badge badge-warn">جاري قراءة الباركود...</span>';
+      try {
+        let code = '';
+        const detector = makeDetector();
+        if (detector) {
+          try { code = (await detector.detect(file))[0]?.rawValue || ''; } catch (_) {}
+        }
+        if (!code) {
+          if (!html5QrCode) html5QrCode = new Html5Qrcode('qr-reader');
+          code = await html5QrCode.scanFile(file, false);
+        }
+        lastScan = { code: '', time: 0 };
+        handleBarcode(code);
+        statusEl.innerHTML = '<span class="badge badge-ok">تمت قراءة: ' + esc(code) + '</span>';
+      } catch (_) {
+        statusEl.innerHTML = '<span class="badge badge-err">لم تتم القراءة — صوّر الباركود أوضح وتأكد من الإنترنت</span>';
+      }
+      event.target.value = '';
+    }
+
+    function handleBarcode(rawCode) {
+      const code = (rawCode || '').trim();
+      if (!code) return;
+      const now = Date.now();
+      if (lastScan.code === code && now - lastScan.time < 1500) { lastScan.time = now; return; }
+      lastScan = { code, time: now };
+
+      const found = state.retail.find(item => item.code === code);
+      state.scanned.unshift({
+        code,
+        name: found ? found.ar : 'صنف غير مسجل في الكتالوج',
+        ok: Boolean(found)
+      });
+      document.getElementById('manual-barcode').value = '';
+      renderScanned();
+      showScan(code, found);
+    }
+
+    function renderScanned() {
+      document.getElementById('scanned-items').innerHTML = state.scanned.map(item => `
+        <li>
+          <span><strong>${esc(item.code)}</strong> — ${esc(item.name)}</span>
+          <span class="badge ${item.ok ? 'badge-ok' : 'badge-warn'}">${item.ok ? 'معروف' : 'غير مسجل'}</span>
+        </li>
+      `).join('');
+    }
+
+    function renderFoodChips() {
+      const wrap = document.getElementById('food-chips');
+      if (!state.selectedFood && state.food[0]) state.selectedFood = state.food[0];
+      wrap.innerHTML = state.food.map((f, idx) => `
+        <button type="button" class="chip ${state.selectedFood?.code === f.code ? 'selected' : ''}" onclick="selectFood(${idx})">
+          ${esc(f.ar)} <small>(${esc(f.cat)})</small>
+        </button>
+      `).join('');
+    }
+
+    function selectFood(idx) {
+      state.selectedFood = state.food[idx];
+      renderFoodChips();
+    }
+
+    function selectSize(size, btn) {
+      state.selectedSize = size;
+      document.querySelectorAll('#size-chips .chip').forEach(c => c.classList.remove('selected'));
+      btn.classList.add('selected');
+    }
+
+    function addFoodToOrder() {
+      if (!state.selectedFood) return;
+      const qty = parseInt(document.getElementById('food-qty').value, 10) || 1;
+      state.foodOrder.push({ name: state.selectedFood.ar, size: state.selectedSize, qty });
+      renderFoodOrder();
+    }
+
+    function renderFoodOrder() {
+      document.getElementById('food-order-list').innerHTML = state.foodOrder.map((x, i) => `
+        <li><span>${esc(x.qty)} × ${esc(x.name)} (${esc(x.size)})</span><button type="button" class="btn-secondary" onclick="removeFood(${i})">حذف</button></li>
+      `).join('');
+    }
+
+    function removeFood(i) {
+      state.foodOrder.splice(i, 1);
+      renderFoodOrder();
+    }
+
+    function newOrder() {
+      ['order-id', 'total-talabat', 'total-pos', 'order-note', 'manual-barcode'].forEach(id => document.getElementById(id).value = '');
+      document.getElementById('pay-type').value = 'CREDIT_CARD';
+      document.getElementById('chk-14006').checked = false;
+      document.getElementById('chk-acco').checked = false;
+      document.querySelectorAll('input[type=file]').forEach(f => f.value = '');
+      state.scanned = [];
+      expected = [];
+      renderExpected();
+      document.getElementById('last-scan').innerHTML = '';
+      state.foodOrder = [];
+      receipt = { pos: null, talabat: null, confirmed: false };
+      renderReceipts();
+      lastScan = { code: '', time: 0 };
+      document.getElementById('ocr-talabat-status').innerHTML = '';
+      document.getElementById('ocr-pos-status').innerHTML = '';
+      document.getElementById('ocr-talabat-text').textContent = 'لم يتم قراءة ريسيت طلبات بعد.';
+      document.getElementById('ocr-pos-text').textContent = 'لم يتم قراءة ريسيت الكاشير بعد.';
+      renderScanned();
+      renderFoodOrder();
+      evaluateMatch();
+    }
+
+    function addFoodCatalogItem() {
+      const code = document.getElementById('food-code').value.trim();
+      const ar = document.getElementById('food-ar').value.trim();
+      const cat = document.getElementById('food-cat').value.trim() || 'كوفي';
+      const price = parseFloat(document.getElementById('food-price').value) || 0;
+      if (!code || !ar) return;
+      upsert(state.food, { code, ar, cat, price });
+      saveState();
+      renderFoodChips();
+    }
+
+    function renderLogs() {
+      document.getElementById('logs-tbody').innerHTML = state.logs.map(l => `
+        <tr>
+          <td>${esc(l.time)}</td><td>${esc(l.orderId)}</td><td>${esc(l.payType)}</td>
+          <td>${esc(l.totalTalabat)}</td><td>${esc(l.totalPos)}</td><td>${esc(l.has14006)}</td>
+          <td>${esc(l.hasAcco)}</td><td>${esc(l.status)}</td><td>${esc(l.note)}</td><td>${esc(l.items || '-')}</td>
+        </tr>
+      `).join('');
+    }
+
+    function exportCSV(type) {
+      let rows = [];
+      let filename = 'export.csv';
+      if (type === 'retail') {
+        filename = 'retail_catalog.csv';
+        rows = [['Barcode', 'ArabicName', 'EnglishName', 'Price'], ...state.retail.map(r => [r.code, r.ar, r.en, r.price])];
+      } else if (type === 'food') {
+        filename = 'coffee_food_catalog.csv';
+        rows = [['Code', 'Name', 'Category', 'Price'], ...state.food.map(f => [f.code, f.ar, f.cat, f.price])];
+      } else {
+        filename = 'talabat_match_logs.csv';
+        rows = [['Time', 'OrderId', 'PayType', 'TotalTalabat', 'TotalPOS', 'Has14006', 'OnAcco', 'Status', 'Note', 'Items'],
+          ...state.logs.map(l => [l.time, l.orderId, l.payType, l.totalTalabat, l.totalPos, l.has14006, l.hasAcco, l.status, l.note, l.items || ''])];
+      }
+      const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+    }
+
+    function upsert(list, item) {
+      const i = list.findIndex(x => x.code === item.code);
+      if (i === -1) list.push(item); else list[i] = item;
+    }
+
+    function parseCSVLine(line) {
+      const out = [];
+      let cur = '', quoted = false;
+      for (let i = 0; i < line.length; i++) {
+        const c = line[i];
+        if (quoted) {
+          if (c === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+          else if (c === '"') quoted = false;
+          else cur += c;
+        } else if (c === '"') quoted = true;
+        else if (c === ',' || c === ';') { out.push(cur.trim()); cur = ''; }
+        else cur += c;
+      }
+      out.push(cur.trim());
+      return out;
+    }
+
+    function importCSV(event, type) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const rows = reader.result.split(/\r?\n/).filter(Boolean).slice(1).map(parseCSVLine).filter(c => c[0] && c[1]);
+        event.target.value = '';
+        if (type === 'food') {
+          rows.forEach(c => upsert(state.food, { code: c[0], ar: c[1], cat: c[2] || 'كوفي', price: parseFloat(c[3]) || 0 }));
+          saveState();
+          renderFoodChips();
+          return alert('تم الاستيراد بنجاح.');
+        }
+        const map = new Map(rows.map(c => [c[0], { barcode: c[0], name_ar: c[1], name_en: c[2] || null, price: parseFloat(latinDigits(c[3] || '')) }]));
+        const good = [...map.values()].filter(r => !Number.isNaN(r.price));
+        if (!good.length) return alert('مفيش صفوف صالحة في الملف.');
+        try {
+          for (let i = 0; i < good.length; i += 500) await upsertProducts(good.slice(i, i + 500));
+          alert(`تم رفع ${good.length} منتج. تم تجاهل ${rows.length - good.length} صف.`);
+        } catch (err) { alert('الاستيراد لم يكتمل. ' + err.message); }
+        await loadProducts();
+      };
+      reader.readAsText(file, 'utf-8');
+    }
+
+    renderAuth();
+    loadProducts();
+    renderFoodChips();
+    renderLogs();
+    evaluateMatch();
+  </script>
+</body>
+</html>
