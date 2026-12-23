@@ -681,8 +681,7 @@
 
     async function deleteAllProducts() {
       if (!state.retail.length) return alert('مفيش منتجات.');
-      if (prompt(`هتحذف كل المنتجات (${state.retail.length}) لكل الموظفين ومفيش رجوع.\nاكتب كلمة حذف للتأكيد:`)?.trim() !== 'حذف') return;
-      exportCSV('retail'); // نسخة احتياطية
+      if (prompt(`هتحذف كل المنتجات (${state.retail.length}) لكل الموظفين ومفيش رجوع.\nلو عايز نسخة احتياطية الغي ودوس تصدير السيت CSV الأول.\nاكتب كلمة حذف للتأكيد:`)?.trim() !== 'حذف') return;
       try {
         await sb('/rest/v1/otr_products?barcode=not.is.null', { method: 'DELETE' }, true);
         alert('تم حذف كل المنتجات.');
