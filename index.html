@@ -278,7 +278,7 @@
           <div class="grid">
             <input id="retail-code" placeholder="باركود / SKU" />
             <input id="retail-ar" placeholder="الاسم العربي" />
-            <input id="retail-en" placeholder="الاسم الإنجليزي (اختياري)" />
+            <input id="retail-en" placeholder="الاسم الإنجليزي" />
             <input id="retail-price" type="number" step="0.01" placeholder="السعر" />
           </div>
           <label>صورة المنتج</label>
@@ -291,8 +291,18 @@
             </label>
           </div>
         </div>
+        <div id="price-box" style="border:2px dashed var(--primary);border-radius:10px;padding:10px;margin-top:12px;">
+            <label>تحديث الأسعار من شيت إكسيل (الباركود + السعر الجديد)</label>
+            <input type="file" accept=".xlsx,.xls,.csv" onchange="updatePrices(event)" />
+            <div id="price-result" class="ocr-box" style="display:none;margin-top:8px;"></div>
+          </div>
+          <div class="row" id="bulk-row">
+            <button class="btn-secondary" onclick="moveEnglishNames()">نقل الأسماء الإنجليزية لخانتها</button>
+            <button style="background:var(--err);color:#fff;" onclick="deleteAllProducts()">حذف جميع المنتجات</button>
+          </div>
         <input id="retail-search" placeholder="بحث بالاسم أو الباركود" oninput="renderRetailTable()" style="margin-top:12px;" />
         <label style="font-weight:500;"><input type="checkbox" id="no-img-only" style="width:auto;" onchange="renderRetailTable()" /> المنتجات اللي من غير صورة بس</label>
+        <label style="font-weight:500;"><input type="checkbox" id="no-ar-only" style="width:auto;" onchange="renderRetailTable()" /> المنتجات اللي من غير اسم عربي بس</label>
         <table style="margin-top:12px;">
           <thead><tr><th>الصورة</th><th>الباركود</th><th>الاسم العربي</th><th>الاسم الإنجليزي</th><th>السعر</th><th></th></tr></thead>
           <tbody id="retail-tbody"></tbody>
@@ -454,6 +464,8 @@
     function renderAuth() {
       document.getElementById('login-box').style.display = session ? 'none' : '';
       document.getElementById('admin-box').style.display = session ? '' : 'none';
+      document.getElementById('bulk-row').style.display = session ? '' : 'none';
+      document.getElementById('price-box').style.display = session ? '' : 'none';
       document.getElementById('admin-name').textContent = session?.email || '';
       renderRetailTable();
     }
@@ -479,7 +491,7 @@
     async function addRetailItem() {
       const val = id => document.getElementById(id).value.trim();
       const code = val('retail-code'), ar = val('retail-ar'), price = parseFloat(val('retail-price'));
-      if (!code || !ar || Number.isNaN(price)) return alert('اكتب الباركود والاسم والسعر.');
+      if (!code || !(ar || val('retail-en')) || Number.isNaN(price)) return alert('اكتب الباركود والاسم والسعر.');
       const btn = document.getElementById('save-product');
       btn.disabled = true;
       try {
@@ -507,7 +519,7 @@
       const file = event.target.files?.[0];
       const p = state.retail[i];
       if (!file || !p) return;
-      cloudStatus('warn', 'جاري رفع صورة ' + p.ar + '...');
+      cloudStatus('warn', 'جاري رفع صورة ' + pname(p) + '...');
       try {
         const image_url = await uploadImage(p.code, file);
         await sb('/rest/v1/otr_products?barcode=eq.' + encodeURIComponent(p.code), {
@@ -545,7 +557,14 @@
           const barcode = latinDigits(text(r, col.code)), name_ar = text(r, col.ar);
           const price = parseFloat(latinDigits(text(r, col.price)).replace(/[,٫]/g, '.'));
           if (!barcode || !name_ar || Number.isNaN(price) || /e\+/i.test(barcode)) { bad++; return; }
-          map.set(barcode, { barcode, name_ar, name_en: text(r, col.en) || null, price });
+          const old = state.retail.find(p => p.code === barcode);
+          const en = col.en === col.ar ? '' : text(r, col.en);
+          map.set(barcode, {
+            barcode,
+            name_ar: hasArabic(name_ar) ? name_ar : (hasArabic(old?.ar) ? old.ar : ''),
+            name_en: en || (hasArabic(name_ar) ? old?.en : name_ar) || null,
+            price
+          });
         });
         const good = [...map.values()];
         if (!good.length) return alert('مفيش صفوف صالحة في الشيت.');
@@ -568,11 +587,107 @@
 
     async function deleteProduct(i) {
       const p = state.retail[i];
-      if (!confirm(`حذف "${p.ar}" لكل الموظفين؟`)) return;
+      if (!confirm(`حذف "${pname(p)}" لكل الموظفين؟`)) return;
       try {
         await sb('/rest/v1/otr_products?barcode=eq.' + encodeURIComponent(p.code), { method: 'DELETE' }, true);
         await loadProducts();
       } catch (err) { alert('لم يتم الحذف. ' + err.message); }
+    }
+
+    const hasArabic = t => /[\u0621-\u064A]/.test(t || '');
+    const pname = p => p ? (p.ar || p.en || p.code) : '';
+
+    // ينقل الأسماء الإنجليزية من خانة العربي للخانة الإنجليزي
+    async function moveEnglishNames() {
+      const rows = state.retail.filter(p => p.ar && !hasArabic(p.ar))
+        .map(p => ({ barcode: p.code, name_ar: '', name_en: p.en || p.ar, price: p.price }));
+      if (!rows.length) return alert('مفيش أسماء إنجليزية في خانة العربي.');
+      if (!confirm(`نقل ${rows.length} اسم لخانة الإنجليزي؟`)) return;
+      try {
+        for (let i = 0; i < rows.length; i += 500) await upsertProducts(rows.slice(i, i + 500));
+        alert('تم النقل.');
+      } catch (err) { alert('النقل لم يكتمل. ' + err.message); }
+      await loadProducts();
+    }
+
+    async function saveArabicName(input, i) {
+      const p = state.retail[i];
+      const name_ar = input.value.trim();
+      input.style.borderColor = 'var(--warn)';
+      try {
+        await sb('/rest/v1/otr_products?barcode=eq.' + encodeURIComponent(p.code), {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name_ar })
+        }, true);
+        p.ar = name_ar;
+        saveState();
+        input.style.borderColor = 'var(--ok)';
+      } catch (err) {
+        input.style.borderColor = 'var(--err)';
+        alert('لم يتم حفظ الاسم. ' + err.message);
+      }
+    }
+
+    async function updatePrices(event) {
+      const file = event.target.files?.[0];
+      event.target.value = '';
+      if (!file) return;
+      if (typeof XLSX === 'undefined') return alert('مكتبة الإكسيل لم تتحمل. تأكد من الإنترنت.');
+      const out = document.getElementById('price-result');
+      try {
+        const book = XLSX.read(await file.arrayBuffer(), file.name.toLowerCase().endsWith('.csv') ? { raw: true } : {});
+        const rows = XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]], { header: 1, raw: true, defval: '' });
+        const header = (rows[0] || []).map(h => String(h).trim().toLowerCase());
+        const code = findColumn(header, ['barcode', 'باركود', 'sku', 'upc', 'كود']);
+        let price = header.findIndex(h => (h.includes('price') || h.includes('سعر')) && (h.includes('new') || h.includes('جديد')));
+        if (price < 0) price = findColumn(header, ['price', 'سعر']);
+        if (code < 0 || price < 0) return alert('أول صف لازم يكون فيه عنوانين: الباركود، السعر.');
+
+        await loadProducts(); // أحدث نسخة قبل التعديل
+        const trim = c => String(c).replace(/^0+/, '');
+        const exact = new Map(state.retail.map(p => [p.code, p]));
+        const loose = new Map(state.retail.map(p => [trim(p.code), p]));
+        const changes = new Map(), unknown = [];
+        let bad = 0;
+        rows.slice(1).forEach(r => {
+          if (r.every(v => v === '')) return;
+          const barcode = latinDigits(String(r[code] ?? '').trim());
+          const raw = latinDigits(String(r[price] ?? '').trim()).replace(/[,٫]/g, '.');
+          const value = /^\d+(\.\d+)?$/.test(raw) ? Math.round(Number(raw) * 100) / 100 : NaN;
+          if (!barcode || !(value > 0)) { bad++; return; }
+          const p = exact.get(barcode) || loose.get(trim(barcode));
+          if (!p) { unknown.push(barcode); return; }
+          if (value !== p.price) changes.set(p.code, { p, value }); else changes.delete(p.code);
+        });
+
+        const list = [...changes.values()];
+        const lines = list.map(c => `${pname(c.p)}: ${c.p.price} ← ${c.value}`);
+        const notes = `غير موجود في الكتالوج: ${unknown.length} — صفوف غلط: ${bad}` + (unknown.length ? `\n${unknown.join(' ، ')}` : '');
+        out.style.display = '';
+        out.textContent = `أسعار هتتغير: ${list.length}\n${lines.join('\n')}\n${notes}`;
+        if (!list.length) return alert('مفيش أسعار مختلفة.');
+        if (!confirm(`تحديث ${list.length} سعر؟\n${lines.slice(0, 8).join('\n')}${list.length > 8 ? '\n...' : ''}`)) {
+          out.textContent = 'تم الإلغاء.';
+          return;
+        }
+        const now = new Date().toISOString();
+        const payload = list.map(({ p, value }) => ({ barcode: p.code, name_ar: p.ar, name_en: p.en || null, price: value, updated_at: now }));
+        for (let i = 0; i < payload.length; i += 500) await upsertProducts(payload.slice(i, i + 500));
+        out.textContent = `✅ تم تحديث ${list.length} سعر\n${lines.join('\n')}\n${notes}`;
+        alert(`تم تحديث ${list.length} سعر.`);
+      } catch (err) { alert('التحديث لم يكتمل. ' + err.message); }
+      await loadProducts();
+      renderExpected();
+    }
+
+    async function deleteAllProducts() {
+      if (!state.retail.length) return alert('مفيش منتجات.');
+      if (prompt(`هتحذف كل المنتجات (${state.retail.length}) لكل الموظفين ومفيش رجوع.\nاكتب كلمة حذف للتأكيد:`)?.trim() !== 'حذف') return;
+      exportCSV('retail'); // نسخة احتياطية
+      try {
+        await sb('/rest/v1/otr_products?barcode=not.is.null', { method: 'DELETE' }, true);
+        alert('تم حذف كل المنتجات.');
+      } catch (err) { alert('لم يتم الحذف. ' + err.message); }
+      await loadProducts();
     }
 
     function thumb(p, size) {
@@ -583,17 +698,18 @@
       const q = (document.getElementById('retail-search')?.value || '').trim().toLowerCase();
       document.getElementById('retail-tbody').innerHTML = state.retail.map((r, i) => ({ r, i }))
         .filter(({ r }) => !document.getElementById('no-img-only')?.checked || !r.img)
+        .filter(({ r }) => !document.getElementById('no-ar-only')?.checked || !hasArabic(r.ar))
         .filter(({ r }) => !q || (r.code + ' ' + r.ar + ' ' + r.en).toLowerCase().includes(q))
-        .map(({ r, i }) => `<tr><td>${thumb(r, 48)}${session ? `<label class="btn-secondary" style="display:inline-block;cursor:pointer;padding:4px 8px;border-radius:8px;white-space:nowrap;">📷 صورة<input type="file" accept="image/*" hidden onchange="addPhoto(event, ${i})" /></label>` : ''}</td><td>${esc(r.code)}</td><td>${esc(r.ar)}</td><td>${esc(r.en || '-')}</td><td>${esc(r.price)}</td>
+        .map(({ r, i }) => `<tr><td>${thumb(r, 48)}${session ? `<label class="btn-secondary" style="display:inline-block;cursor:pointer;padding:4px 8px;border-radius:8px;white-space:nowrap;">📷 صورة<input type="file" accept="image/*" hidden onchange="addPhoto(event, ${i})" /></label>` : ''}</td><td>${esc(r.code)}</td><td>${session ? `<input value="${esc(r.ar)}" placeholder="اكتب الاسم بالعربي" style="min-width:160px;" onchange="saveArabicName(this, ${i})">` : esc(r.ar || '-')}</td><td>${esc(r.en || '-')}</td><td>${esc(r.price)}</td>
           <td>${session ? `<button class="btn-secondary" onclick="editProduct(${i})">تعديل</button> <button class="btn-secondary" onclick="deleteProduct(${i})">حذف</button>` : ''}</td></tr>`).join('');
-      document.getElementById('product-options').innerHTML = state.retail.map(r => `<option value="${esc(r.code)}">${esc(r.ar)}</option>`).join('');
+      document.getElementById('product-options').innerHTML = state.retail.map(r => `<option value="${esc(r.code)}">${esc(pname(r))}</option>`).join('');
     }
 
     // مطابقة أصناف الأوردر بالمسح
     function addExpected() {
       const input = document.getElementById('expect-code');
       const q = input.value.trim();
-      const p = state.retail.find(r => r.code === q || r.ar === q);
+      const p = state.retail.find(r => r.code === q || r.ar === q || r.en === q);
       if (!p) return alert('المنتج مش موجود في الكتالوج. اختاره من القايمة.');
       const qty = Math.max(1, parseInt(document.getElementById('expect-qty').value, 10) || 1);
       const row = expected.find(e => e.code === p.code);
@@ -616,7 +732,7 @@
       document.getElementById('expected-list').innerHTML = expected.map((e, i) => {
         const p = state.retail.find(r => r.code === e.code);
         total += (p?.price || 0) * e.qty;
-        return `<li><span style="display:flex;gap:8px;align-items:center;">${thumb(p, 48)} ${esc(p?.ar || e.code)} — ${esc(p?.price)} ج</span>
+        return `<li><span style="display:flex;gap:8px;align-items:center;">${thumb(p, 48)} ${esc(pname(p) || e.code)} — ${esc(p?.price)} ج</span>
           <span><span class="badge ${e.done === e.qty ? 'badge-ok' : 'badge-warn'}">${e.done} / ${e.qty}</span>
           <button class="btn-secondary" onclick="removeExpected(${i})">حذف</button></span></li>`;
       }).join('');
@@ -636,7 +752,7 @@
         renderExpected();
       }
       document.getElementById('last-scan').innerHTML = `<div style="text-align:center;width:100%;">${thumb(product, 180)}
-        <h2 style="margin:6px 0;">${esc(product ? product.ar : code)}</h2>
+        <h2 style="margin:6px 0;">${esc(product ? pname(product) : code)}</h2>
         ${product ? `<div style="font-size:22px;font-weight:700;">${esc(product.price)} ج</div>` : ''}
         ${msg ? `<span class="badge badge-${kind}">${msg}</span>` : ''}</div>`;
       if (kind === 'err') navigator.vibrate?.([200, 100, 200]);
@@ -789,8 +905,8 @@
           if (side === 'pos') {
             const p = state.retail.find(r => r.code === x.code);
             const word = p ? norm(p.ar).split(' ')[0] : '';
-            const seen = !receipt.talabat || norm(receipt.talabat.text).includes(word);
-            info = p ? `${thumb(p, 48)} <span>${esc(p.ar)}${seen ? '' : ' <span class="badge badge-warn">اتأكد من الاسم</span>'}</span>` : '<span class="badge badge-warn">غير مسجل</span>';
+            const seen = !receipt.talabat || (!!word && norm(receipt.talabat.text).includes(word));
+            info = p ? `${thumb(p, 48)} <span>${esc(pname(p))}${seen ? '' : ' <span class="badge badge-warn">اتأكد من الاسم</span>'}</span>` : '<span class="badge badge-warn">غير مسجل</span>';
           }
           return `<li style="flex-wrap:wrap;gap:6px;">${info}
             ${side === 'pos' ? 'باركود ' + field(side, i, 'code', x.code, 140) : ''}
@@ -1011,7 +1127,7 @@
       const found = state.retail.find(item => item.code === code);
       state.scanned.unshift({
         code,
-        name: found ? found.ar : 'صنف غير مسجل في الكتالوج',
+        name: found ? pname(found) : 'صنف غير مسجل في الكتالوج',
         ok: Boolean(found)
       });
       document.getElementById('manual-barcode').value = '';
