@@ -156,7 +156,7 @@
 <body>
   <header>
     <div>
-      <h1>OTR Talabat</h1>
+      <h1>OTR Talabat <small style="font-size:12px;">v3</small></h1>
       <small id="net-state"></small>
     </div>
     <div class="row">
@@ -305,7 +305,7 @@
             <button class="btn-secondary" onclick="moveEnglishNames()">نقل الأسماء الإنجليزية</button>
             <button style="background:var(--err);color:#fff;" onclick="deleteAllProducts()">حذف جميع المنتجات</button>
           </div>
-        <input id="retail-search" placeholder="بحث بالاسم أو الباركود" oninput="renderRetailTable()" style="margin-top:12px;" />
+        <input id="retail-search" placeholder="بحث بالاسم أو الباركود" oninput="shownRows = 100; renderRetailTable()" style="margin-top:12px;" />
         <label style="font-weight:500;"><input type="checkbox" id="no-img-only" style="width:auto;" onchange="renderRetailTable()" /> المنتجات اللي من غير صورة بس</label>
         <label style="font-weight:500;"><input type="checkbox" id="no-ar-only" style="width:auto;" onchange="renderRetailTable()" /> المنتجات اللي من غير اسم عربي بس</label>
         <div id="retail-cats" class="chips" style="margin-top:10px;"></div>
@@ -313,6 +313,7 @@
           <thead><tr><th>الصورة</th><th>الباركود</th><th>الاسم العربي</th><th>الاسم الإنجليزي</th><th>السعر</th><th>القسم</th><th></th></tr></thead>
           <tbody id="retail-tbody"></tbody>
         </table>
+        <button id="more-rows" class="btn-secondary" style="display:none;" onclick="shownRows += 100; renderRetailTable()">عرض المزيد</button>
       </div>
     </section>
 
@@ -781,13 +782,17 @@
       const goods = state.retail.filter(p => p.kind !== 'food');
       catChips('retail', goods);
       document.getElementById('cat-options').innerHTML = [...new Set(state.retail.map(p => p.cat).filter(Boolean))].map(c => `<option value="${esc(c)}">`).join('');
-      document.getElementById('retail-tbody').innerHTML = state.retail.map((r, i) => ({ r, i }))
+      const matches = state.retail.map((r, i) => ({ r, i }))
         .filter(({ r }) => r.kind !== 'food' && inCat(r, 'retail'))
         .filter(({ r }) => !document.getElementById('no-img-only')?.checked || !r.img)
         .filter(({ r }) => !document.getElementById('no-ar-only')?.checked || !hasArabic(r.ar))
         .filter(({ r }) => !q || (r.code + ' ' + r.ar + ' ' + r.en).toLowerCase().includes(q))
-        .map(({ r, i }) => `<tr><td>${thumb(r, 48)}${session ? `<label class="btn-secondary" style="display:inline-block;cursor:pointer;padding:4px 8px;border-radius:8px;white-space:nowrap;">📷 صورة<input type="file" accept="image/*" hidden onchange="addPhoto(event, ${i})" /></label>` : ''}</td><td>${esc(r.code)}</td><td>${session ? `<input value="${esc(r.ar)}" placeholder="اكتب الاسم بالعربي" style="min-width:160px;" onchange="saveArabicName(this, ${i})">` : esc(r.ar || '-')}</td><td>${esc(r.en || '-')}</td><td>${esc(r.price)}</td><td>${esc(r.cat || '-')}</td>
+        ;
+      document.getElementById('retail-tbody').innerHTML = matches.slice(0, shownRows).map(({ r, i }) => `<tr><td>${thumb(r, 48)}${session ? `<label class="btn-secondary" style="display:inline-block;cursor:pointer;padding:4px 8px;border-radius:8px;white-space:nowrap;">📷 صورة<input type="file" accept="image/*" hidden onchange="addPhoto(event, ${i})" /></label>` : ''}</td><td>${esc(r.code)}</td><td>${session ? `<input value="${esc(r.ar)}" placeholder="اكتب الاسم بالعربي" style="min-width:160px;" onchange="saveArabicName(this, ${i})">` : esc(r.ar || '-')}</td><td>${esc(r.en || '-')}</td><td>${esc(r.price)}</td><td>${esc(r.cat || '-')}</td>
           <td>${session ? `<button class="btn-secondary" onclick="editProduct(${i})">تعديل</button> <button class="btn-secondary" onclick="deleteProduct(${i})">حذف</button>` : ''}</td></tr>`).join('');
+      const more = document.getElementById('more-rows');
+      more.style.display = matches.length > shownRows ? '' : 'none';
+      more.textContent = `عرض المزيد (${matches.length - shownRows})`;
       document.getElementById('product-options').innerHTML = state.retail.map(r => `<option value="${esc(r.code)}">${esc(pname(r))}</option>`).join('');
     }
 
@@ -1284,6 +1289,7 @@
     }
 
     let selectedCat = { retail: '', food: '' };
+    let shownRows = 100;
 
     function catChips(kind, items) {
       const cats = [...new Set(items.map(p => p.cat || 'بدون قسم'))].sort((a, b) => a.localeCompare(b, 'ar'));
@@ -1296,6 +1302,7 @@
 
     function pickCat(kind, cat) {
       selectedCat[kind] = cat;
+      shownRows = 100;
       if (kind === 'food') renderFood(); else renderRetailTable();
     }
 

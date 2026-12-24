@@ -1,4 +1,4 @@
-const CACHE = 'otr-v2';
+const CACHE = 'otr-v3';
 const LIBS = [
   'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js',
   'https://fastly.jsdelivr.net/npm/barcode-detector@3/dist/iife/ponyfill.min.js',
@@ -28,7 +28,7 @@ self.addEventListener('fetch', event => {
 
   // الصفحة: من النت الأول عشان التحديثات توصل، ولو مفيش نت من النسخة المحفوظة
   if (url.origin === location.origin) {
-    event.respondWith(fetch(request).then(res => {
+    event.respondWith(fetch(request.url, { cache: 'no-cache' }).then(res => {
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(request, copy)); }
       return res;
     }).catch(async () => (await caches.match(request, { ignoreSearch: true })) || caches.match('./index.html')));
