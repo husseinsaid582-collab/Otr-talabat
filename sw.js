@@ -1,4 +1,4 @@
-const CACHE = 'otr-v1';
+const CACHE = 'otr-v2';
 const LIBS = [
   'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js',
   'https://fastly.jsdelivr.net/npm/barcode-detector@3/dist/iife/ponyfill.min.js',

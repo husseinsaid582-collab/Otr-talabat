@@ -550,27 +550,68 @@
 
     function detectColumns(rows) {
       const header = (rows[0] || []).map(norm);
-      const col = {};
-      col.code = findColumn(header, ['barcode', 'bar code', 'باركود', 'sku', 'upc', 'كود']);
-      col.price = findColumn(header, ['price', 'سعر'], [col.code]);
-      col.talabat = findColumn(header, ['talabat', 'طلبات']);
-      col.cat = findColumn(header, ['category', 'categ', 'قسم', 'اقسام', 'تصنيف', 'كاتيجوري', 'كاتجوري', 'department', 'group'], [col.talabat]);
-      const used = [col.code, col.price, col.talabat, col.cat];
-      col.en = findColumn(header, ['english', 'انجل', 'انجيل', 'انكل'], used);
-      col.ar = findColumn(header, ['arabic', 'عرب'], [...used, col.en]);
-      // لو العناوين مش واضحة، نحدد العمود من محتواه
-      if (col.ar < 0) {
-        const width = Math.max(...rows.map(r => r.length));
-        let best = 0;
-        for (let i = 0; i < width; i++) {
-          if (used.includes(i) || i === col.en) continue;
-          const n = rows.slice(1).filter(r => hasArabic(String(r[i] ?? ''))).length;
-          if (n > best) { best = n; col.ar = i; }
+      const sample = rows.slice(1, 201);
+      const width = Math.max(header.length, ...sample.map(r => r.length));
+      const cells = i => sample.map(r => String(r[i] ?? '').trim()).filter(Boolean);
+      const share = (i, test) => { const c = cells(i); return c.length ? c.filter(test).length / c.length : 0; };
+      const isBarcode = v => /^\d{6,14}$/.test(latinDigits(v));
+      const isWords = v => /[A-Za-z\u0621-\u064A]{2,}/.test(v);
+      // أول كلمة في القايمة ليها الأولوية
+      const pick = (words, used, test) => {
+        for (const w of words) {
+          const i = header.findIndex((h, i) => !used.includes(i) && h.includes(norm(w)) && (!test || share(i, test) > 0.5));
+          if (i >= 0) return i;
         }
-      }
-      const generic = findColumn(header, ['name', 'اسم', 'الصنف', 'item', 'description', 'المنتج'], [...used, col.ar, col.en]);
-      if (col.en < 0) col.en = generic;
+        return -1;
+      };
+      const byContent = (used, test) => {
+        let best = -1, score = 0.5;
+        for (let i = 0; i < width; i++) {
+          if (used.includes(i)) continue;
+          const v = share(i, test) * (1 + new Set(cells(i)).size / 1000);
+          if (v > score) { best = i; score = v; }
+        }
+        return best;
+      };
+      const col = {};
+      col.code = pick(['barcode', 'bar code', 'باركود', 'upc', 'ean', 'sku', 'كود', 'code'], []);
+      if (col.code < 0) col.code = byContent([], isBarcode);
+      col.price = pick(['price', 'سعر'], [col.code]);
+      col.talabat = pick(['talabat', 'طلبات'], []);
+      col.cat = pick(['category', 'categ', 'قسم', 'اقسام', 'تصنيف', 'كاتيجوري', 'كاتجوري', 'department', 'dcs', 'group'], [col.talabat], isWords);
+      const used = [col.code, col.price, col.talabat, col.cat];
+      col.en = pick(['english', 'انجل', 'انجيل', 'انكل'], used, isWords);
+      col.ar = pick(['arabic', 'عرب'], [...used, col.en], isWords);
+      if (col.ar < 0) col.ar = byContent([...used, col.en], hasArabic);
+      if (col.en < 0) col.en = pick(['description', 'desc', 'name', 'اسم', 'الصنف', 'المنتج', 'item'], [...used, col.ar], isWords);
+      if (col.en < 0 && col.ar < 0) col.en = byContent(used, isWords);
       return col;
+    }
+
+    // يعرض الأعمدة للمدير يأكدها قبل الرفع
+    function chooseColumns(rows, col) {
+      const fields = [['code', 'الباركود'], ['ar', 'الاسم العربي'], ['en', 'الاسم الإنجليزي'], ['price', 'السعر'], ['cat', 'القسم'], ['talabat', 'اسم طلبات']];
+      const width = Math.max(...rows.slice(0, 50).map(r => r.length));
+      const sample = rows.slice(1).find(r => r.some(v => v !== '')) || [];
+      const options = sel => `<option value="-1">— مفيش —</option>` + Array.from({ length: width }, (_, i) =>
+        `<option value="${i}" ${i === sel ? 'selected' : ''}>${esc(rows[0][i] || 'عمود ' + (i + 1))} (مثال: ${esc(String(sample[i] ?? '').slice(0, 30))})</option>`).join('');
+      const box = document.createElement('div');
+      box.id = 'col-picker';
+      box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100;overflow:auto;padding:14px;';
+      box.innerHTML = `<div class="card" style="max-width:520px;margin:auto;"><h3>أعمدة الشيت</h3>
+        ${fields.map(([k, label]) => `<label>${label}</label><select data-k="${k}">${options(col[k])}</select>`).join('')}
+        <div class="row"><button class="btn-primary" data-ok>متابعة</button><button class="btn-secondary" data-no>إلغاء</button></div></div>`;
+      document.body.appendChild(box);
+      return new Promise(resolve => {
+        box.querySelector('[data-no]').onclick = () => { box.remove(); resolve(null); };
+        box.querySelector('[data-ok]').onclick = () => {
+          const out = {};
+          box.querySelectorAll('select').forEach(el => out[el.dataset.k] = Number(el.value));
+          if (out.code < 0 || out.price < 0 || (out.ar < 0 && out.en < 0)) return alert('اختار عمود الباركود والسعر والاسم.');
+          box.remove();
+          resolve(out);
+        };
+      });
     }
 
     async function importSheet(event, kind) {
@@ -580,8 +621,9 @@
       if (typeof XLSX === 'undefined') return alert('مكتبة الإكسيل لم تتحمل. تأكد من الإنترنت.');
       try {
         const rows = await readRows(file);
-        const col = detectColumns(rows);
-        if (col.code < 0 || col.price < 0 || (col.ar < 0 && col.en < 0)) return alert('الشيت محتاج عناوين: الباركود، الاسم، السعر.');
+        if (rows.length < 2) return alert('الشيت فاضي.');
+        const col = await chooseColumns(rows, detectColumns(rows));
+        if (!col) return;
         await loadProducts();
         const text = (r, i) => i < 0 ? '' : String(r[i] ?? '').trim();
         const map = new Map();
