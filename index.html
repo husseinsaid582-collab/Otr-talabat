@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>مطابقة طلبات - On the Run Madinty</title>
+  <title>OTR Talabat</title>
   <script defer src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <script defer src="https://fastly.jsdelivr.net/npm/barcode-detector@3/dist/iife/ponyfill.min.js"></script>
   <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
@@ -129,6 +129,7 @@
     }
     .chip.selected { border-color: var(--primary); background: #fff4ed; }
     #qr-reader { width: 100%; max-width: 420px; margin: 10px auto; }
+    .ocr-box[hidden] { display: none; }
     .ocr-box {
       background: #f9fafb;
       border: 1px dashed #cbd5e1;
@@ -155,20 +156,20 @@
 <body>
   <header>
     <div>
-      <h1>مطابقة أوردرات طلبات — On the Run Madinty</h1>
-      <small>فحص الكوبون (14006 TALABAT / Talabat On Acco) + باركود السيت + الكوفي والفود</small>
+      <h1>OTR Talabat</h1>
+      <small id="net-state"></small>
     </div>
     <div class="row">
-      <button class="btn-secondary" onclick="exportCSV('retail')">تصدير السيت CSV</button>
-      <button class="btn-secondary" onclick="exportCSV('food')">تصدير الكوفي والفود CSV</button>
+      <button class="btn-secondary" onclick="exportCSV('retail')">تصدير الأصناف CSV</button>
+      <button class="btn-secondary" onclick="exportCSV('food')">تصدير القهوة والفود CSV</button>
       <button class="btn-secondary" onclick="exportCSV('logs')">تصدير السجل CSV</button>
     </div>
   </header>
 
   <nav class="tabs" aria-label="التبويبات الرئيسية">
-    <button class="tab-btn active" data-tab="ocr" onclick="switchTab('ocr')">1. مطابقة بالصور (OCR)</button>
-    <button class="tab-btn" data-tab="scan" onclick="switchTab('scan')">2. فحص السيت (باركود)</button>
-    <button class="tab-btn" data-tab="food" onclick="switchTab('food')">3. الكوفي والفود</button>
+    <button class="tab-btn active" data-tab="ocr" onclick="switchTab('ocr')">1. مطابقة الريسيت</button>
+    <button class="tab-btn" data-tab="scan" onclick="switchTab('scan')">2. فحص الأصناف</button>
+    <button class="tab-btn" data-tab="food" onclick="switchTab('food')">3. القهوة والفود</button>
     <button class="tab-btn" data-tab="logs" onclick="switchTab('logs')">4. سجل الاستثناءات</button>
   </nav>
 
@@ -177,30 +178,30 @@
     <section id="tab-ocr" class="tab-panel active">
       <div class="grid">
         <div class="card">
-          <h3>صورة ريسيت طلبات</h3>
+          <h3>ريسيت طلبات</h3>
           <input type="file" accept="image/*" onchange="runOCR(event, 'talabat')" />
           <div id="ocr-talabat-status" class="row"></div>
           <ul id="lines-talabat" class="item-list"></ul>
           <button class="btn-secondary" onclick="addLine('talabat')" style="margin:6px 0;">+ سطر</button>
-          <div id="ocr-talabat-text" class="ocr-box">لم يتم قراءة ريسيت طلبات بعد.</div>
+          <div id="ocr-talabat-text" class="ocr-box" hidden></div>
         </div>
         <div class="card">
-          <h3>صورة ريسيت الكاشير (Retail Pro)</h3>
+          <h3>ريسيت الكاشير</h3>
           <input type="file" accept="image/*" onchange="runOCR(event, 'pos')" />
           <div id="ocr-pos-status" class="row"></div>
           <ul id="lines-pos" class="item-list"></ul>
           <button class="btn-secondary" onclick="addLine('pos')" style="margin:6px 0;">+ سطر</button>
-          <div id="ocr-pos-text" class="ocr-box">لم يتم قراءة ريسيت الكاشير بعد.</div>
+          <div id="ocr-pos-text" class="ocr-box" hidden></div>
         </div>
       </div>
 
       <div class="card">
-        <h3>نتيجة المطابقة والمراجعة السريعة</h3>
+        <h3>نتيجة المطابقة</h3>
         <div id="receipt-verdict" class="row"></div>
         <div class="grid">
           <div>
             <label>رقم أوردر طلبات</label>
-            <input id="order-id" placeholder="مثال: 8239 أو 393515270110776576" />
+            <input id="order-id" />
           </div>
           <div>
             <label>نوع الدفع</label>
@@ -224,7 +225,7 @@
         </div>
         <div id="match-verdict" class="row"></div>
         <div class="row">
-          <input id="order-note" placeholder="ملاحظة (نقص / تبديل / كوبون غلط)..." style="flex:1; min-width:220px;" />
+          <input id="order-note" placeholder="ملاحظة" style="flex:1; min-width:220px;" />
           <button class="btn-ok" onclick="saveOrderLog()">حفظ في سجل الاستثناءات</button>
           <button class="btn-secondary" onclick="newOrder()">أوردر جديد</button>
         </div>
@@ -234,9 +235,9 @@
     
     <section id="tab-scan" class="tab-panel">
       <div class="card">
-        <h3>أصناف الأوردر (بتتملي من ريسيت الكاشير)</h3>
+        <h3>أصناف الأوردر</h3>
         <div class="row">
-          <input id="expect-code" list="product-options" placeholder="اختار المنتج أو اكتب الباركود" style="flex:1; min-width:200px;" />
+          <input id="expect-code" list="product-options" placeholder="المنتج أو الباركود" style="flex:1; min-width:200px;" />
           <datalist id="product-options"></datalist>
           <input id="expect-qty" type="number" min="1" value="1" style="width:80px;" />
           <button class="btn-primary" onclick="addExpected()">إضافة</button>
@@ -246,13 +247,13 @@
         <div id="expected-verdict" class="row"></div>
       </div>
       <div class="card">
-        <h3>ماسح باركود منتجات السيت</h3>
+        <h3>ماسح الباركود</h3>
         <div class="row">
-          <button class="btn-primary" onclick="startCameraScanner()">فتح الكاميرا لمسح الباركود</button>
+          <button class="btn-primary" onclick="startCameraScanner()">فتح الكاميرا</button>
           <button class="btn-secondary" onclick="stopCameraScanner()">إيقاف الكاميرا</button>
-          <input id="manual-barcode" placeholder="أو اكتب/امسح الباركود بقارئ USB ثم Enter" onkeydown="if(event.key==='Enter'){ lastScan={code:'',time:0}; handleBarcode(this.value); }" style="flex:1; min-width:220px;" />
+          <input id="manual-barcode" placeholder="الباركود" onkeydown="if(event.key==='Enter'){ delete seen[this.value.trim()]; handleBarcode(this.value); }" style="flex:1; min-width:220px;" />
         </div>
-        <label>الكاميرا المباشرة مش بتفتح؟ صوّر الباركود من هنا</label>
+        <label>تصوير الباركود</label>
         <input type="file" accept="image/*" capture="environment" onchange="scanPhoto(event)" />
         <div id="scanner-status" class="row"></div>
         <div id="qr-reader"></div>
@@ -262,11 +263,11 @@
       </div>
 
       <div class="card">
-        <h3>كتالوج المنتجات (مشترك لكل الموظفين)</h3>
+        <h3>المنتجات</h3>
         <div id="cloud-status" class="row"></div>
         <div class="row"><button class="btn-secondary" onclick="loadProducts()">تحديث القايمة</button></div>
         <div id="login-box">
-          <label>دخول المدير (للإضافة والتعديل)</label>
+          <label>دخول المدير</label>
           <div class="grid">
             <input id="admin-email" type="email" placeholder="الإيميل" autocomplete="username" />
             <input id="admin-pass" type="password" placeholder="الباسورد" autocomplete="current-password" />
@@ -280,31 +281,36 @@
             <input id="retail-ar" placeholder="الاسم العربي" />
             <input id="retail-en" placeholder="الاسم الإنجليزي" />
             <input id="retail-price" type="number" step="0.01" placeholder="السعر" />
+            <input id="retail-cat" list="cat-options" placeholder="القسم" />
+            <datalist id="cat-options"></datalist>
+            <input id="retail-talabat" placeholder="اسم طلبات" />
+            <select id="retail-kind"><option value="retail">أصناف</option><option value="food">قهوة وفود</option></select>
           </div>
           <label>صورة المنتج</label>
           <input id="retail-img" type="file" accept="image/*" />
           <div class="row">
             <button id="save-product" class="btn-primary" onclick="addRetailItem()">حفظ المنتج</button>
             <label class="btn-secondary" style="margin:0; cursor:pointer;">
-              رفع شيت إكسيل بالمنتجات
-              <input type="file" accept=".xlsx,.xls,.csv" hidden onchange="importSheet(event)" />
+              رفع شيت الأصناف
+              <input type="file" accept=".xlsx,.xls,.csv" hidden onchange="importSheet(event, 'retail')" />
             </label>
           </div>
         </div>
         <div id="price-box" style="border:2px dashed var(--primary);border-radius:10px;padding:10px;margin-top:12px;">
-            <label>تحديث الأسعار من شيت إكسيل (الباركود + السعر الجديد)</label>
+            <label>شيت الأسعار الجديدة</label>
             <input type="file" accept=".xlsx,.xls,.csv" onchange="updatePrices(event)" />
             <div id="price-result" class="ocr-box" style="display:none;margin-top:8px;"></div>
           </div>
           <div class="row" id="bulk-row">
-            <button class="btn-secondary" onclick="moveEnglishNames()">نقل الأسماء الإنجليزية لخانتها</button>
+            <button class="btn-secondary" onclick="moveEnglishNames()">نقل الأسماء الإنجليزية</button>
             <button style="background:var(--err);color:#fff;" onclick="deleteAllProducts()">حذف جميع المنتجات</button>
           </div>
         <input id="retail-search" placeholder="بحث بالاسم أو الباركود" oninput="renderRetailTable()" style="margin-top:12px;" />
         <label style="font-weight:500;"><input type="checkbox" id="no-img-only" style="width:auto;" onchange="renderRetailTable()" /> المنتجات اللي من غير صورة بس</label>
         <label style="font-weight:500;"><input type="checkbox" id="no-ar-only" style="width:auto;" onchange="renderRetailTable()" /> المنتجات اللي من غير اسم عربي بس</label>
+        <div id="retail-cats" class="chips" style="margin-top:10px;"></div>
         <table style="margin-top:12px;">
-          <thead><tr><th>الصورة</th><th>الباركود</th><th>الاسم العربي</th><th>الاسم الإنجليزي</th><th>السعر</th><th></th></tr></thead>
+          <thead><tr><th>الصورة</th><th>الباركود</th><th>الاسم العربي</th><th>الاسم الإنجليزي</th><th>السعر</th><th>القسم</th><th></th></tr></thead>
           <tbody id="retail-tbody"></tbody>
         </table>
       </div>
@@ -313,37 +319,19 @@
     
     <section id="tab-food" class="tab-panel">
       <div class="card">
-        <h3>اختيار سريع للكوفي والفود (الاسم + الحجم)</h3>
-        <label>اختر الصنف</label>
-        <div id="food-chips" class="chips"></div>
-        <label>اختر الحجم</label>
-        <div id="size-chips" class="chips">
-          <button type="button" class="chip selected" onclick="selectSize('صغير', this)">صغير</button>
-          <button type="button" class="chip" onclick="selectSize('وسط', this)">وسط</button>
-          <button type="button" class="chip" onclick="selectSize('كبير', this)">كبير</button>
-        </div>
-        <div class="row">
-          <input id="food-qty" type="number" min="1" value="1" style="width:90px;" />
-          <button class="btn-primary" onclick="addFoodToOrder()">إضافة للأوردر</button>
-        </div>
-        <ul id="food-order-list" class="item-list"></ul>
+        <h3>القهوة والفود</h3>
+        <label class="btn-secondary food-admin" style="display:inline-block;cursor:pointer;padding:9px 14px;border-radius:8px;">
+          رفع شيت القهوة والفود
+          <input type="file" accept=".xlsx,.xls,.csv" hidden onchange="importSheet(event, 'food')" />
+        </label>
+        <input id="food-search" placeholder="بحث" oninput="renderFood()" style="margin-top:10px;" />
+        <div id="food-cats" class="chips" style="margin-top:10px;"></div>
+        <ul id="food-items" class="item-list"></ul>
       </div>
-
       <div class="card">
-        <h3>إدارة قائمة الكوفي والفود</h3>
-        <div class="grid">
-          <input id="food-code" placeholder="كود الصنف" />
-          <input id="food-ar" placeholder="اسم الصنف (مثال: لاتيه)" />
-          <input id="food-cat" placeholder="التصنيف (كوفي / فود)" />
-          <input id="food-price" type="number" step="0.01" placeholder="السعر الأساسي" />
-        </div>
-        <div class="row">
-          <button class="btn-primary" onclick="addFoodCatalogItem()">إضافة للقائمة</button>
-          <label class="btn-secondary" style="margin:0; cursor:pointer;">
-            استيراد CSV للكوفي والفود
-            <input type="file" accept=".csv" hidden onchange="importCSV(event, 'food')" />
-          </label>
-        </div>
+        <h3>المطلوب في الأوردر</h3>
+        <ul id="food-expected" class="item-list"></ul>
+        <div id="food-verdict" class="row"></div>
       </div>
     </section>
 
@@ -391,7 +379,7 @@
       selectedFood: null,
       selectedSize: 'صغير',
       scanned: [],
-      foodOrder: [],
+      
       ocrText: { talabat: '', pos: '' }
     };
 
@@ -442,13 +430,16 @@
           all.push(...rows);
           if (rows.length < 1000) break;
         }
-        state.retail = all.map(r => ({ code: r.barcode, ar: r.name_ar, en: r.name_en || '', price: Number(r.price), img: r.image_url || '' }));
+        state.retail = all.map(r => ({ code: r.barcode, ar: r.name_ar, en: r.name_en || '', price: Number(r.price), img: r.image_url || '', cat: r.category || '', talabat: r.talabat_name || '', kind: r.kind || 'retail' }));
         saveState();
         cloudStatus('ok', `متصل — ${all.length} منتج`);
       } catch (_) {
         cloudStatus('err', 'تعذر الاتصال بقاعدة البيانات — معروضة آخر نسخة محفوظة');
       }
       renderRetailTable();
+      renderFood();
+      renderExpected();
+      cacheImages();
     }
 
     async function login() {
@@ -466,6 +457,8 @@
       document.getElementById('admin-box').style.display = session ? '' : 'none';
       document.getElementById('bulk-row').style.display = session ? '' : 'none';
       document.getElementById('price-box').style.display = session ? '' : 'none';
+      document.querySelectorAll('.food-admin').forEach(el => el.style.display = session ? 'inline-block' : 'none');
+      renderFood();
       document.getElementById('admin-name').textContent = session?.email || '';
       renderRetailTable();
     }
@@ -497,12 +490,15 @@
       try {
         const row = { barcode: code, name_ar: ar, price, updated_at: new Date().toISOString() };
         if (val('retail-en')) row.name_en = val('retail-en');
+        row.category = val('retail-cat') || null;
+        row.talabat_name = val('retail-talabat') || null;
+        row.kind = val('retail-kind');
         const file = document.getElementById('retail-img').files[0];
         if (file) {
           row.image_url = await uploadImage(code, file);
         }
         await upsertProducts([row]);
-        ['retail-code', 'retail-ar', 'retail-en', 'retail-price', 'retail-img'].forEach(id => document.getElementById(id).value = '');
+        ['retail-code', 'retail-ar', 'retail-en', 'retail-price', 'retail-img', 'retail-cat', 'retail-talabat'].forEach(id => document.getElementById(id).value = '');
         await loadProducts();
         alert('تم الحفظ، وظاهر لكل الموظفين.');
       } catch (err) { alert('لم يتم الحفظ. ' + err.message); }
@@ -529,49 +525,91 @@
       } catch (err) { alert('لم يتم رفع الصورة. ' + err.message); }
     }
 
-    function findColumn(header, words) {
-      return header.findIndex(h => words.some(w => h.includes(w)));
+    const norm = t => String(t || '').toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').trim();
+
+    function findColumn(header, words, skip = []) {
+      return header.findIndex((h, i) => !skip.includes(i) && words.some(w => h.includes(norm(w))));
     }
 
-    async function importSheet(event) {
+    // يقرأ ملف CSV العربي سواء كان UTF-8 أو ترميز ويندوز العربي
+    async function readRows(file) {
+      const buffer = await file.arrayBuffer();
+      let book;
+      if (/\.(csv|txt)$/i.test(file.name)) {
+        const bytes = new Uint8Array(buffer);
+        const enc = bytes[0] === 0xFF && bytes[1] === 0xFE ? 'utf-16le' : 'utf-8';
+        let text;
+        try { text = new TextDecoder(enc, { fatal: true }).decode(buffer); }
+        catch (_) { text = new TextDecoder('windows-1256').decode(buffer); }
+        book = XLSX.read(text, { type: 'string', raw: true });
+      } else {
+        book = XLSX.read(buffer);
+      }
+      return XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]], { header: 1, raw: true, defval: '' });
+    }
+
+    function detectColumns(rows) {
+      const header = (rows[0] || []).map(norm);
+      const col = {};
+      col.code = findColumn(header, ['barcode', 'bar code', 'باركود', 'sku', 'upc', 'كود']);
+      col.price = findColumn(header, ['price', 'سعر'], [col.code]);
+      col.talabat = findColumn(header, ['talabat', 'طلبات']);
+      col.cat = findColumn(header, ['category', 'categ', 'قسم', 'اقسام', 'تصنيف', 'كاتيجوري', 'كاتجوري', 'department', 'group'], [col.talabat]);
+      const used = [col.code, col.price, col.talabat, col.cat];
+      col.en = findColumn(header, ['english', 'انجل', 'انجيل', 'انكل'], used);
+      col.ar = findColumn(header, ['arabic', 'عرب'], [...used, col.en]);
+      // لو العناوين مش واضحة، نحدد العمود من محتواه
+      if (col.ar < 0) {
+        const width = Math.max(...rows.map(r => r.length));
+        let best = 0;
+        for (let i = 0; i < width; i++) {
+          if (used.includes(i) || i === col.en) continue;
+          const n = rows.slice(1).filter(r => hasArabic(String(r[i] ?? ''))).length;
+          if (n > best) { best = n; col.ar = i; }
+        }
+      }
+      const generic = findColumn(header, ['name', 'اسم', 'الصنف', 'item', 'description', 'المنتج'], [...used, col.ar, col.en]);
+      if (col.en < 0) col.en = generic;
+      return col;
+    }
+
+    async function importSheet(event, kind) {
       const file = event.target.files?.[0];
       event.target.value = '';
       if (!file) return;
       if (typeof XLSX === 'undefined') return alert('مكتبة الإكسيل لم تتحمل. تأكد من الإنترنت.');
       try {
-        const book = XLSX.read(await file.arrayBuffer(), file.name.toLowerCase().endsWith('.csv') ? { raw: true } : {});
-        const rows = XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]], { header: 1, raw: true, defval: '' });
-        const header = (rows[0] || []).map(h => String(h).trim().toLowerCase());
-        const col = {
-          code: findColumn(header, ['barcode', 'باركود', 'sku', 'upc', 'كود']),
-          ar: findColumn(header, ['arabic', 'عربي', 'اسم', 'الصنف', 'name', 'description']),
-          en: findColumn(header, ['english', 'انجليزي', 'إنجليزي']),
-          price: findColumn(header, ['price', 'سعر'])
-        };
-        if (col.code < 0 || col.ar < 0 || col.price < 0) return alert('أول صف لازم يكون فيه عناوين: الباركود، الاسم العربي، السعر.');
+        const rows = await readRows(file);
+        const col = detectColumns(rows);
+        if (col.code < 0 || col.price < 0 || (col.ar < 0 && col.en < 0)) return alert('الشيت محتاج عناوين: الباركود، الاسم، السعر.');
+        await loadProducts();
         const text = (r, i) => i < 0 ? '' : String(r[i] ?? '').trim();
         const map = new Map();
         let bad = 0;
         rows.slice(1).forEach(r => {
           if (r.every(v => v === '')) return;
-          const barcode = latinDigits(text(r, col.code)), name_ar = text(r, col.ar);
+          const barcode = latinDigits(text(r, col.code));
           const price = parseFloat(latinDigits(text(r, col.price)).replace(/[,٫]/g, '.'));
-          if (!barcode || !name_ar || Number.isNaN(price) || /e\+/i.test(barcode)) { bad++; return; }
+          const a = text(r, col.ar), e = text(r, col.en);
+          const ar = [a, e].find(hasArabic) || '';
+          const en = [e, a].find(v => v && !hasArabic(v)) || '';
+          if (!barcode || !(ar || en) || Number.isNaN(price) || /e\+/i.test(barcode)) { bad++; return; }
           const old = state.retail.find(p => p.code === barcode);
-          const en = col.en === col.ar ? '' : text(r, col.en);
           map.set(barcode, {
-            barcode,
-            name_ar: hasArabic(name_ar) ? name_ar : (hasArabic(old?.ar) ? old.ar : ''),
-            name_en: en || (hasArabic(name_ar) ? old?.en : name_ar) || null,
-            price
+            barcode, price, kind,
+            name_ar: ar || old?.ar || '',
+            name_en: en || old?.en || null,
+            category: text(r, col.cat) || old?.cat || null,
+            talabat_name: text(r, col.talabat) || old?.talabat || null
           });
         });
         const good = [...map.values()];
         if (!good.length) return alert('مفيش صفوف صالحة في الشيت.');
-        if (!confirm(`رفع ${good.length} منتج؟ (صفوف ناقصة أو غلط: ${bad})`)) return;
-        cloudStatus('warn', 'جاري رفع المنتجات...');
+        const count = k => good.filter(g => g[k]).length;
+        if (!confirm(`رفع ${good.length} صنف؟\nأسماء عربي: ${count('name_ar')}\nأسماء إنجليزي: ${count('name_en')}\nلهم قسم: ${count('category')}\nصفوف غلط: ${bad}`)) return;
+        cloudStatus('warn', 'جاري الرفع...');
         for (let i = 0; i < good.length; i += 500) await upsertProducts(good.slice(i, i + 500));
-        alert(`تم رفع ${good.length} منتج.`);
+        alert(`تم رفع ${good.length} صنف.`);
       } catch (err) { alert('الرفع لم يكتمل. ' + err.message); }
       await loadProducts();
     }
@@ -582,6 +620,9 @@
       document.getElementById('retail-ar').value = p.ar;
       document.getElementById('retail-en').value = p.en;
       document.getElementById('retail-price').value = p.price;
+      document.getElementById('retail-cat').value = p.cat || '';
+      document.getElementById('retail-talabat').value = p.talabat || '';
+      document.getElementById('retail-kind').value = p.kind || 'retail';
       document.getElementById('retail-ar').scrollIntoView({ block: 'center' });
     }
 
@@ -690,16 +731,20 @@
     }
 
     function thumb(p, size) {
-      return p?.img ? `<img src="${esc(p.img)}" alt="" style="width:${size}px;height:${size}px;object-fit:contain;border-radius:8px;background:#fff;">` : '';
+      return p?.img ? `<img src="${esc(p.img)}" alt="" loading="lazy" style="width:${size}px;height:${size}px;object-fit:contain;border-radius:8px;background:#fff;">` : '';
     }
 
     function renderRetailTable() {
       const q = (document.getElementById('retail-search')?.value || '').trim().toLowerCase();
+      const goods = state.retail.filter(p => p.kind !== 'food');
+      catChips('retail', goods);
+      document.getElementById('cat-options').innerHTML = [...new Set(state.retail.map(p => p.cat).filter(Boolean))].map(c => `<option value="${esc(c)}">`).join('');
       document.getElementById('retail-tbody').innerHTML = state.retail.map((r, i) => ({ r, i }))
+        .filter(({ r }) => r.kind !== 'food' && inCat(r, 'retail'))
         .filter(({ r }) => !document.getElementById('no-img-only')?.checked || !r.img)
         .filter(({ r }) => !document.getElementById('no-ar-only')?.checked || !hasArabic(r.ar))
         .filter(({ r }) => !q || (r.code + ' ' + r.ar + ' ' + r.en).toLowerCase().includes(q))
-        .map(({ r, i }) => `<tr><td>${thumb(r, 48)}${session ? `<label class="btn-secondary" style="display:inline-block;cursor:pointer;padding:4px 8px;border-radius:8px;white-space:nowrap;">📷 صورة<input type="file" accept="image/*" hidden onchange="addPhoto(event, ${i})" /></label>` : ''}</td><td>${esc(r.code)}</td><td>${session ? `<input value="${esc(r.ar)}" placeholder="اكتب الاسم بالعربي" style="min-width:160px;" onchange="saveArabicName(this, ${i})">` : esc(r.ar || '-')}</td><td>${esc(r.en || '-')}</td><td>${esc(r.price)}</td>
+        .map(({ r, i }) => `<tr><td>${thumb(r, 48)}${session ? `<label class="btn-secondary" style="display:inline-block;cursor:pointer;padding:4px 8px;border-radius:8px;white-space:nowrap;">📷 صورة<input type="file" accept="image/*" hidden onchange="addPhoto(event, ${i})" /></label>` : ''}</td><td>${esc(r.code)}</td><td>${session ? `<input value="${esc(r.ar)}" placeholder="اكتب الاسم بالعربي" style="min-width:160px;" onchange="saveArabicName(this, ${i})">` : esc(r.ar || '-')}</td><td>${esc(r.en || '-')}</td><td>${esc(r.price)}</td><td>${esc(r.cat || '-')}</td>
           <td>${session ? `<button class="btn-secondary" onclick="editProduct(${i})">تعديل</button> <button class="btn-secondary" onclick="deleteProduct(${i})">حذف</button>` : ''}</td></tr>`).join('');
       document.getElementById('product-options').innerHTML = state.retail.map(r => `<option value="${esc(r.code)}">${esc(pname(r))}</option>`).join('');
     }
@@ -718,6 +763,7 @@
       renderExpected();
     }
 
+    function undoExpected(i) { if (expected[i].done) expected[i].done--; renderExpected(); }
     function removeExpected(i) { expected.splice(i, 1); renderExpected(); }
 
     function checklistStatus() {
@@ -733,9 +779,14 @@
         total += (p?.price || 0) * e.qty;
         return `<li><span style="display:flex;gap:8px;align-items:center;">${thumb(p, 48)} ${esc(pname(p) || e.code)} — ${esc(p?.price)} ج</span>
           <span><span class="badge ${e.done === e.qty ? 'badge-ok' : 'badge-warn'}">${e.done} / ${e.qty}</span>
+          <button class="btn-secondary" onclick="undoExpected(${i})">−</button>
           <button class="btn-secondary" onclick="removeExpected(${i})">حذف</button></span></li>`;
       }).join('');
       const s = checklistStatus();
+      queueMicrotask(() => {
+        document.getElementById('food-expected').innerHTML = document.getElementById('expected-list').innerHTML;
+        document.getElementById('food-verdict').innerHTML = document.getElementById('expected-verdict').innerHTML;
+      });
       document.getElementById('expected-verdict').innerHTML = !s ? '' : s === 'الأصناف مطابقة' && ['', 'الريسيتين متطابقين'].includes(receiptStatus())
         ? `<span class="badge badge-ok">✅ جاهز للتسليم للطيار — الإجمالي ${total.toFixed(2)}</span>`
         : `<span class="badge badge-warn">${s === 'الأصناف مطابقة' ? s + ' لكن ' + receiptStatus() : s} — الإجمالي ${total.toFixed(2)}</span>`;
@@ -754,17 +805,37 @@
         <h2 style="margin:6px 0;">${esc(product ? pname(product) : code)}</h2>
         ${product ? `<div style="font-size:22px;font-weight:700;">${esc(product.price)} ج</div>` : ''}
         ${msg ? `<span class="badge badge-${kind}">${msg}</span>` : ''}</div>`;
-      if (kind === 'err') navigator.vibrate?.([200, 100, 200]);
+      beep(kind !== 'err');
+      navigator.vibrate?.(kind === 'err' ? [200, 100, 200] : 80);
     }
 
     let html5QrCode = null;
-    let lastScan = { code: '', time: 0 };
+    const seen = {};
+    let audio = null;
+    function unlockAudio() {
+      try {
+        audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+        if (audio.state !== 'running') audio.resume();
+      } catch (_) {}
+    }
+    document.addEventListener('pointerdown', unlockAudio);
+    function beep(ok) {
+      if (!audio) return;
+      (ok ? [0] : [0, 0.25]).forEach(t => {
+        const osc = audio.createOscillator(), gain = audio.createGain();
+        osc.type = 'square';
+        osc.frequency.value = ok ? 1500 : 350;
+        gain.gain.value = 0.25;
+        osc.connect(gain).connect(audio.destination);
+        osc.start(audio.currentTime + t);
+        osc.stop(audio.currentTime + t + 0.15);
+      });
+    }
 
     function saveState() {
       try {
         localStorage.setItem(STORAGE_KEYS.retail, JSON.stringify(state.retail));
-        localStorage.setItem(STORAGE_KEYS.food, JSON.stringify(state.food));
-        localStorage.setItem(STORAGE_KEYS.logs, JSON.stringify(state.logs));
+                localStorage.setItem(STORAGE_KEYS.logs, JSON.stringify(state.logs));
       } catch (_) {
         alert('المتصفح لم يحفظ البيانات. صدّر CSV قبل إغلاق الصفحة.');
       }
@@ -788,8 +859,8 @@
     function parsePOS(text) {
       const items = [];
       text.split('\n').forEach(line => {
-        const m = line.match(/(?:^|\D)(\d{8,14})(?!\d)(.*)$/);
-        if (!m) return;
+        const m = line.match(/(?:^|\D)(\d{4,14})(?!\d)(.*)$/);
+        if (!m || (m[1].length < 8 && !state.retail.some(p => p.code === m[1]))) return;
         const rest = m[2].replace(/\d{1,2}\s*%.*$/, '');
         const nums = (rest.match(/\d+\s?[.,]\s?\d{2}(?!\d)/g) || []).map(money);
         if (!nums.length) return;
@@ -821,12 +892,42 @@
       while ((m = re.exec(body))) qtys.push(parseInt(m[1] || m[2], 10));
       const n = qtys.length;
       return {
-        items: qtys.map((qty, i) => ({ qty, value: amounts[i] ?? NaN })),
+        items: qtys.map((qty, i) => ({ qty, value: amounts[i] ?? NaN, name: talabatNames(body)[i] || '' })),
         total: n ? amounts[n] ?? NaN : NaN,
         orderId: (clean.match(/#\s*(\d{3,6})(?!\d)/) || [])[1] || '',
         pay: /CREDIT.?CARD/i.test(clean) ? 'CREDIT_CARD' : /CASH/i.test(clean) ? 'CASH' : '',
         text: clean
       };
+    }
+
+    // اسم كل صنف: سطر الكمية وما بعده لحد الصنف اللي بعده
+    function talabatNames(body) {
+      const names = [];
+      let open = false;
+      body.split('\n').forEach(line => {
+        if (/مجموع|رسوم/.test(line)) { open = false; return; }
+        const hasQty = /[x×X*]\s*\d{1,2}(?![\d.,])|(?<![\d.,])\d{1,2}\s*[x×X*](?![A-Za-z0-9])/.test(line);
+        const words = (line.match(/[\u0621-\u064A]{2,}/g) || []).join(' ');
+        if (hasQty) { names.push(words); open = true; }
+        else if (open && words) names[names.length - 1] += ' ' + words;
+      });
+      return names;
+    }
+
+    function similarity(a, b) {
+      const grams = t => { const x = norm(t).replace(/[^\u0621-\u064A]/g, ''); return new Set([...x].slice(1).map((c, i) => x[i] + c)); };
+      const A = grams(a), B = grams(b);
+      if (!A.size || !B.size) return 0;
+      return 2 * [...A].filter(g => B.has(g)).length / (A.size + B.size);
+    }
+
+    function matchByName(name) {
+      let best = null, score = 0.5;
+      state.retail.forEach(p => {
+        const s = Math.max(similarity(name, p.talabat), similarity(name, p.ar));
+        if (s > score) { best = p; score = s; }
+      });
+      return best;
     }
 
     function compareReceipts() {
@@ -896,16 +997,20 @@
 
     function renderReceipts() {
       const field = (side, i, name, v, w) => `<input value="${esc(Number.isNaN(v) ? '' : v)}" style="width:${w}px" onchange="editLine('${side}',${i},'${name}',this.value)">`;
-      const norm = s => String(s).replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
       ['talabat', 'pos'].forEach(side => {
         const data = receipt[side];
         document.getElementById('lines-' + side).innerHTML = !data ? '' : data.items.map((x, i) => {
           let info = '';
           if (side === 'pos') {
             const p = state.retail.find(r => r.code === x.code);
-            const word = p ? norm(p.ar).split(' ')[0] : '';
+            const word = p ? norm(p.talabat || p.ar).split(' ')[0] : '';
             const seen = !receipt.talabat || (!!word && norm(receipt.talabat.text).includes(word));
             info = p ? `${thumb(p, 48)} <span>${esc(pname(p))}${seen ? '' : ' <span class="badge badge-warn">اتأكد من الاسم</span>'}</span>` : '<span class="badge badge-warn">غير مسجل</span>';
+          }
+          else if (x.name) {
+            const p = matchByName(x.name);
+            const inPos = !p || !receipt.pos || receipt.pos.items.some(y => y.code === p.code);
+            info = p ? `${thumb(p, 48)} <span>${esc(pname(p))}${inPos ? '' : ' <span class="badge badge-err">مش في ريسيت الكاشير</span>'}</span>` : `<small>${esc(x.name)}</small>`;
           }
           return `<li style="flex-wrap:wrap;gap:6px;">${info}
             ${side === 'pos' ? 'باركود ' + field(side, i, 'code', x.code, 140) : ''}
@@ -1000,8 +1105,8 @@
         status,
         note: document.getElementById('order-note').value || '',
         items: [
-          ...state.scanned.map(i => i.name + ' [' + i.code + ']'),
-          ...state.foodOrder.map(x => x.qty + '× ' + x.name + ' (' + x.size + ')')
+          ...expected.map(e => e.done + '/' + e.qty + ' × ' + pname(state.retail.find(p => p.code === e.code))),
+          ...state.scanned.filter(i => !expected.some(e => e.code === i.code)).map(i => 'زيادة: ' + i.name)
         ].join(' + ')
       });
       saveState();
@@ -1030,25 +1135,16 @@
       video.srcObject = stream;
       video.style.display = 'block';
       await video.play();
-      statusEl.innerHTML = '<span class="badge badge-ok">الكاميرا تعمل — الباركود أفقي وعلى بعد 10-20 سم</span>';
-      let held = '';
-      let seenAt = 0;
+      statusEl.innerHTML = '<span class="badge badge-ok">الكاميرا تعمل</span>';
       const tick = async () => {
         if (run !== camRun) return;
         try {
           const found = await detector.detect(video);
           if (run !== camRun) return;
-          const code = found[0]?.rawValue || '';
-          if (code && code !== held) {
-            lastScan = { code: '', time: 0 };
-            handleBarcode(code);
-            statusEl.innerHTML = '<span class="badge badge-ok">تمت قراءة: ' + esc(code) + '</span>';
-            navigator.vibrate?.(80);
-          }
-          if (code) { held = code; seenAt = Date.now(); }
-          else if (Date.now() - seenAt > 1200) held = '';
+          const code = (found[0]?.rawValue || '').trim();
+          if (code) handleBarcode(code);
         } catch (_) {
-          statusEl.innerHTML = '<span class="badge badge-err">تعذر تشغيل قارئ الباركود — تأكد من الإنترنت</span>';
+          statusEl.innerHTML = '<span class="badge badge-err">تعذر تشغيل قارئ الباركود</span>';
         }
         setTimeout(tick, 200);
       };
@@ -1107,7 +1203,7 @@
           if (!html5QrCode) html5QrCode = new Html5Qrcode('qr-reader');
           code = await html5QrCode.scanFile(file, false);
         }
-        lastScan = { code: '', time: 0 };
+        delete seen[code];
         handleBarcode(code);
         statusEl.innerHTML = '<span class="badge badge-ok">تمت قراءة: ' + esc(code) + '</span>';
       } catch (_) {
@@ -1120,8 +1216,10 @@
       const code = (rawCode || '').trim();
       if (!code) return;
       const now = Date.now();
-      if (lastScan.code === code && now - lastScan.time < 1500) { lastScan.time = now; return; }
-      lastScan = { code, time: now };
+      // الصنف يتحسب مرة واحدة طول ما هو قدام الكاميرا
+      const again = now - (seen[code] || 0) < 2500;
+      seen[code] = now;
+      if (again) return;
 
       const found = state.retail.find(item => item.code === code);
       state.scanned.unshift({
@@ -1143,43 +1241,51 @@
       `).join('');
     }
 
-    function renderFoodChips() {
-      const wrap = document.getElementById('food-chips');
-      if (!state.selectedFood && state.food[0]) state.selectedFood = state.food[0];
-      wrap.innerHTML = state.food.map((f, idx) => `
-        <button type="button" class="chip ${state.selectedFood?.code === f.code ? 'selected' : ''}" onclick="selectFood(${idx})">
-          ${esc(f.ar)} <small>(${esc(f.cat)})</small>
-        </button>
-      `).join('');
+    let selectedCat = { retail: '', food: '' };
+
+    function catChips(kind, items) {
+      const cats = [...new Set(items.map(p => p.cat || 'بدون قسم'))].sort((a, b) => a.localeCompare(b, 'ar'));
+      if (selectedCat[kind] && !cats.includes(selectedCat[kind])) selectedCat[kind] = '';
+      document.getElementById(kind + '-cats').innerHTML = items.length ? ['', ...cats].map(c => {
+        const n = c ? items.filter(p => (p.cat || 'بدون قسم') === c).length : items.length;
+        return `<button type="button" class="chip ${selectedCat[kind] === c ? 'selected' : ''}" data-cat="${esc(c)}" onclick="pickCat('${kind}', this.dataset.cat)">${esc(c || 'الكل')} (${n})</button>`;
+      }).join('') : '';
     }
 
-    function selectFood(idx) {
-      state.selectedFood = state.food[idx];
-      renderFoodChips();
+    function pickCat(kind, cat) {
+      selectedCat[kind] = cat;
+      if (kind === 'food') renderFood(); else renderRetailTable();
     }
 
-    function selectSize(size, btn) {
-      state.selectedSize = size;
-      document.querySelectorAll('#size-chips .chip').forEach(c => c.classList.remove('selected'));
-      btn.classList.add('selected');
+    const inCat = (p, kind) => !selectedCat[kind] || (p.cat || 'بدون قسم') === selectedCat[kind];
+
+    function renderFood() {
+      const items = state.retail.filter(p => p.kind === 'food');
+      catChips('food', items);
+      const q = norm(document.getElementById('food-search').value.trim());
+      document.getElementById('food-items').innerHTML = items
+        .filter(p => inCat(p, 'food') && (!q || norm(p.code + ' ' + p.ar + ' ' + p.en).includes(q)))
+        .map(p => {
+          const i = state.retail.indexOf(p);
+          return `<li style="gap:8px;flex-wrap:wrap;"><span style="display:flex;gap:8px;align-items:center;">${thumb(p, 56)}<span>${esc(p.ar || p.en)}<br><small>${esc(p.en)} — ${esc(p.price)} ج</small></span></span>
+            <span>${session ? `<label class="btn-secondary" style="display:inline-block;cursor:pointer;padding:6px 8px;border-radius:8px;">📷<input type="file" accept="image/*" hidden onchange="addPhoto(event, ${i})" /></label>
+            <button class="btn-secondary" onclick="switchTab('scan');editProduct(${i})">تعديل</button> ` : ''}
+            <button class="btn-secondary" onclick="wantProduct(${i})">+ مطلوب</button>
+            <button class="btn-ok" onclick="pickFood(${i})">✓ موجود</button></span></li>`;
+        }).join('');
     }
 
-    function addFoodToOrder() {
-      if (!state.selectedFood) return;
-      const qty = parseInt(document.getElementById('food-qty').value, 10) || 1;
-      state.foodOrder.push({ name: state.selectedFood.ar, size: state.selectedSize, qty });
-      renderFoodOrder();
+    function wantProduct(i) {
+      const p = state.retail[i];
+      const row = expected.find(e => e.code === p.code);
+      if (row) row.qty++; else expected.push({ code: p.code, qty: 1, done: 0 });
+      renderExpected();
     }
 
-    function renderFoodOrder() {
-      document.getElementById('food-order-list').innerHTML = state.foodOrder.map((x, i) => `
-        <li><span>${esc(x.qty)} × ${esc(x.name)} (${esc(x.size)})</span><button type="button" class="btn-secondary" onclick="removeFood(${i})">حذف</button></li>
-      `).join('');
-    }
-
-    function removeFood(i) {
-      state.foodOrder.splice(i, 1);
-      renderFoodOrder();
+    function pickFood(i) {
+      const p = state.retail[i];
+      delete seen[p.code];
+      handleBarcode(p.code);
     }
 
     function newOrder() {
@@ -1192,28 +1298,15 @@
       expected = [];
       renderExpected();
       document.getElementById('last-scan').innerHTML = '';
-      state.foodOrder = [];
       receipt = { pos: null, talabat: null, confirmed: false };
       renderReceipts();
-      lastScan = { code: '', time: 0 };
+      Object.keys(seen).forEach(k => delete seen[k]);
       document.getElementById('ocr-talabat-status').innerHTML = '';
       document.getElementById('ocr-pos-status').innerHTML = '';
       document.getElementById('ocr-talabat-text').textContent = 'لم يتم قراءة ريسيت طلبات بعد.';
       document.getElementById('ocr-pos-text').textContent = 'لم يتم قراءة ريسيت الكاشير بعد.';
       renderScanned();
-      renderFoodOrder();
       evaluateMatch();
-    }
-
-    function addFoodCatalogItem() {
-      const code = document.getElementById('food-code').value.trim();
-      const ar = document.getElementById('food-ar').value.trim();
-      const cat = document.getElementById('food-cat').value.trim() || 'كوفي';
-      const price = parseFloat(document.getElementById('food-price').value) || 0;
-      if (!code || !ar) return;
-      upsert(state.food, { code, ar, cat, price });
-      saveState();
-      renderFoodChips();
     }
 
     function renderLogs() {
@@ -1229,12 +1322,10 @@
     function exportCSV(type) {
       let rows = [];
       let filename = 'export.csv';
-      if (type === 'retail') {
-        filename = 'retail_catalog.csv';
-        rows = [['Barcode', 'ArabicName', 'EnglishName', 'Price'], ...state.retail.map(r => [r.code, r.ar, r.en, r.price])];
-      } else if (type === 'food') {
-        filename = 'coffee_food_catalog.csv';
-        rows = [['Code', 'Name', 'Category', 'Price'], ...state.food.map(f => [f.code, f.ar, f.cat, f.price])];
+      if (type !== 'logs') {
+        filename = type === 'food' ? 'coffee_food.csv' : 'products.csv';
+        rows = [['Barcode', 'ArabicName', 'EnglishName', 'Price', 'Category', 'TalabatName'],
+          ...state.retail.filter(p => (p.kind === 'food') === (type === 'food')).map(r => [r.code, r.ar, r.en, r.price, r.cat, r.talabat])];
       } else {
         filename = 'talabat_match_logs.csv';
         rows = [['Time', 'OrderId', 'PayType', 'TotalTalabat', 'TotalPOS', 'Has14006', 'OnAcco', 'Status', 'Note', 'Items'],
@@ -1270,34 +1361,34 @@
       return out;
     }
 
-    function importCSV(event, type) {
-      const file = event.target.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = async () => {
-        const rows = reader.result.split(/\r?\n/).filter(Boolean).slice(1).map(parseCSVLine).filter(c => c[0] && c[1]);
-        event.target.value = '';
-        if (type === 'food') {
-          rows.forEach(c => upsert(state.food, { code: c[0], ar: c[1], cat: c[2] || 'كوفي', price: parseFloat(c[3]) || 0 }));
-          saveState();
-          renderFoodChips();
-          return alert('تم الاستيراد بنجاح.');
-        }
-        const map = new Map(rows.map(c => [c[0], { barcode: c[0], name_ar: c[1], name_en: c[2] || null, price: parseFloat(latinDigits(c[3] || '')) }]));
-        const good = [...map.values()].filter(r => !Number.isNaN(r.price));
-        if (!good.length) return alert('مفيش صفوف صالحة في الملف.');
-        try {
-          for (let i = 0; i < good.length; i += 500) await upsertProducts(good.slice(i, i + 500));
-          alert(`تم رفع ${good.length} منتج. تم تجاهل ${rows.length - good.length} صف.`);
-        } catch (err) { alert('الاستيراد لم يكتمل. ' + err.message); }
-        await loadProducts();
-      };
-      reader.readAsText(file, 'utf-8');
+    function cacheImages() {
+      if (!navigator.onLine || !navigator.serviceWorker?.controller) return;
+      state.retail.filter(p => p.img).forEach(p => fetch(p.img, { mode: 'cors' }).catch(() => {}));
     }
 
+    function showNet() {
+      document.getElementById('net-state').textContent = navigator.onLine ? '' : '⚠️ بدون إنترنت';
+    }
+    window.addEventListener('online', () => { showNet(); loadProducts(); });
+    window.addEventListener('offline', showNet);
+
+    // تحميل قارئ الريسيت مرة وأنت أونلاين عشان يشتغل من غير نت
+    async function prepareOffline() {
+      if (!navigator.onLine || typeof Tesseract === 'undefined') return;
+      try {
+        for (const lang of ['eng', 'ara+eng']) await (await Tesseract.createWorker(lang)).terminate();
+        try { await new BarcodeDetectionAPI.BarcodeDetector({ formats: FORMATS }).detect(document.createElement('canvas').getContext('2d').createImageData(10, 10)); } catch (_) {}
+        document.getElementById('net-state').textContent = '✅ جاهز للعمل بدون نت';
+      } catch (_) {}
+    }
+
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+      window.addEventListener('load', () => navigator.serviceWorker.ready.then(() => setTimeout(() => { prepareOffline(); cacheImages(); }, 3000)));
+    }
+    showNet();
     renderAuth();
     loadProducts();
-    renderFoodChips();
     renderLogs();
     evaluateMatch();
   </script>
